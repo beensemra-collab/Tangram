@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="tr" data-wood-theme="sapphire" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#16233E" />
+    <title>Harf Tangramı</title>
+    <meta name="description" content="Doğal ahşap, mermer ve pirinç dokulu, matematiksel olarak doğrulanmış 161 bulmacalı Türkçe tangram oyunu." />
+    <meta property="og:title" content="Harf Tangramı" />
+    <meta property="og:description" content="Doğal ahşap, mermer ve pirinç dokulu Türkçe tangram bulmaca oyunu." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script>
+      (function () {
+        var MAP = {
+          birch: ['#FBF7EE', 0],
+          walnut: ['#F4EFE6', 0],
+          olive: ['#EBF0E6', 0],
+          pomegranate: ['#FBECE9', 0],
+          carrara: ['#EEF3F7', 0],
+          cedar: ['#FAF1E7', 0],
+          night: ['#27201B', 1],
+          velvet: ['#18362C', 1],
+          slate: ['#242D36', 1],
+          obsidian: ['#241A1E', 1],
+          sapphire: ['#16233E', 1]
+        };
+        try {
+          var raw = localStorage.getItem('harf_tangrami_save_v1');
+          var t = 'sapphire';
+          if (raw) {
+            var p = JSON.parse(raw);
+            if (p && typeof p.woodTheme === 'string' && MAP[p.woodTheme]) {
+              t = p.woodTheme;
+            } else if (p && p.theme === 'light') {
+              t = 'walnut';
+            }
+          }
+          var entry = MAP[t] || MAP.sapphire;
+          var root = document.documentElement;
+          root.setAttribute('data-wood-theme', t);
+          if (entry[1]) root.classList.add('dark');
+          else root.classList.remove('dark');
+          root.style.backgroundColor = entry[0];
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', entry[0]);
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&subset=latin,latin-ext&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,167 @@
+import { Point2D } from './geometry';
+
+/**
+ * Pure visual rendering helpers that inset a piece polygon inward to create a
+ * crisp, uniform physical gap/channel between adjacent tiles and round corners
+ * gently like glazed ceramic / milled hardwood blocks.
+ *
+ * Never modifies mathematical puzzle geometry, hit-testing, coverage, or snapping.
+ */
+
+function signedArea(verts: readonly Point2D[]): number {
+  let a = 0;
+  for (let i = 0; i < verts.length; i++) {
+    const p = verts[i];
+    const q = verts[(i + 1) % verts.length];
+    a += p.x * q.y - q.x * p.y;
+  }
+  return a * 0.5;
+}
+
+/**
+ * Offsets every edge of a simple polygon inward by `inset` units (using
+ * miter-clamped line intersections). Safely falls back to centroid scaling if
+ * a polygon is extraordinarily thin or degenerates under the inset.
+ */
+export function insetPolygon(vertices: readonly Point2D[], inset: number): Point2D[] {
+  const n = vertices.length;
+  if (n < 3 || inset <= 0) return vertices.map((v) => ({ ...v }));
+
+  const area = signedArea(vertices);
+  if (Math.abs(area) < 1e-6) return vertices.map((v) => ({ ...v }));
+
+  // Compute safe maximum inset based on polygon area/perimeter ratio (inradius proxy)
+  let perim = 0;
+  for (let i = 0; i < n; i++) {
+    const a = vertices[i];
+    const b = vertices[(i + 1) % n];
+    perim += Math.hypot(b.x - a.x, b.y - a.y);
+  }
+  const approxInradius = (2 * Math.abs(area)) / Math.max(perim, 1e-6);
+  const safeInset = Math.min(inset, approxInradius * 0.42);
+  if (safeInset <= 1e-5) return vertices.map((v) => ({ ...v }));
+
+  // In SVG coordinates (+y down), positive signedArea means CW winding.
+  // Inward unit normal for edge a -> b:
+  // CW (area > 0): (-ey/len, ex/len)
+  // CCW (area < 0): (ey/len, -ex/len)
+  const dir = area >= 0 ? 1 : -1;
+
+  const lines: { px: number; py: number; dx: number; dy: number; nx: number; ny: number }[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = vertices[i];
+    const b = vertices[(i + 1) % n];
+    const ex = b.x - a.x;
+    const ey = b.y - a.y;
+    const len = Math.hypot(ex, ey);
+    if (len < 1e-6) {
+      lines.push({ px: a.x, py: a.y, dx: 1, dy: 0, nx: 0, ny: 0 });
+      continue;
+    }
+    const dx = ex / len;
+    const dy = ey / len;
+    const nx = (-dir * ey) / len;
+    const ny = (dir * ex) / len;
+    lines.push({
+      px: a.x + nx * safeInset,
+      py: a.y + ny * safeInset,
+      dx,
+      dy,
+      nx,
+      ny,
+    });
+  }
+
+  const maxMiter = safeInset * 2.45;
+  const out: Point2D[] = [];
+  for (let i = 0; i < n; i++) {
+    const l1 = lines[(i - 1 + n) % n];
+    const l2 = lines[i];
+    const v = vertices[i];
+    const det = l1.dx * l2.dy - l1.dy * l2.dx;
+    if (Math.abs(det) < 1e-5) {
+      out.push({ x: v.x + (l1.nx + l2.nx) * 0.5 * safeInset, y: v.y + (l1.ny + l2.ny) * 0.5 * safeInset });
+      continue;
+    }
+    const rx = l2.px - l1.px;
+    const ry = l2.py - l1.py;
+    const t = (rx * l2.dy - ry * l2.dx) / det;
+    let ix = l1.px + l1.dx * t;
+    let iy = l1.py + l1.dy * t;
+
+    const shift = Math.hypot(ix - v.x, iy - v.y);
+    if (shift > maxMiter) {
+      const scale = maxMiter / shift;
+      ix = v.x + (ix - v.x) * scale;
+      iy = v.y + (iy - v.y) * scale;
+    }
+    out.push({ x: ix, y: iy });
+  }
+
+  // Verify winding did not flip (degenerate self-intersection guard)
+  const outArea = signedArea(out);
+  if (outArea * area <= 0 || Math.abs(outArea) < Math.abs(area) * 0.25) {
+    // Graceful centroid shrink fallback
+    let cx = 0;
+    let cy = 0;
+    for (const v of vertices) {
+      cx += v.x;
+      cy += v.y;
+    }
+    cx /= n;
+    cy /= n;
+    const s = Math.max(0.75, 1 - safeInset / Math.max(approxInradius, 1e-3));
+    return vertices.map((v) => ({ x: cx + (v.x - cx) * s, y: cy + (v.y - cy) * s }));
+  }
+
+  return out;
+}
+
+/**
+ * Generates a smooth SVG path string with subtly filleted quadratic corners
+ * mimicking kiln-glazed ceramic tiles or hand-sanded hardwood edges.
+ */
+export function roundedPolygonSvgPath(vertices: readonly Point2D[], cornerRadius: number): string {
+  const n = vertices.length;
+  if (n < 3) return '';
+  if (cornerRadius <= 1e-5) {
+    return (
+      vertices
+        .map((v, i) => `${i === 0 ? 'M' : 'L'}${v.x.toFixed(4)} ${v.y.toFixed(4)}`)
+        .join(' ') + ' Z'
+    );
+  }
+
+  const parts: string[] = [];
+  for (let i = 0; i < n; i++) {
+    const prev = vertices[(i - 1 + n) % n];
+    const curr = vertices[i];
+    const next = vertices[(i + 1) % n];
+
+    const v1x = prev.x - curr.x;
+    const v1y = prev.y - curr.y;
+    const len1 = Math.hypot(v1x, v1y);
+
+    const v2x = next.x - curr.x;
+    const v2y = next.y - curr.y;
+    const len2 = Math.hypot(v2x, v2y);
+
+    const maxR = Math.min(len1, len2) * 0.34;
+    const r = Math.min(cornerRadius, maxR);
+
+    if (len1 < 1e-5 || len2 < 1e-5 || r < 1e-4) {
+      parts.push(`${i === 0 ? 'M' : 'L'}${curr.x.toFixed(4)} ${curr.y.toFixed(4)}`);
+      continue;
+    }
+
+    const sx = curr.x + (v1x / len1) * r;
+    const sy = curr.y + (v1y / len1) * r;
+    const ex = curr.x + (v2x / len2) * r;
+    const ey = curr.y + (v2y / len2) * r;
+
+    parts.push(`${i === 0 ? 'M' : 'L'}${sx.toFixed(4)} ${sy.toFixed(4)}`);
+    parts.push(`Q${curr.x.toFixed(4)} ${curr.y.toFixed(4)} ${ex.toFixed(4)} ${ey.toFixed(4)}`);
+  }
+  parts.push('Z');
+  return parts.join(' ');
+}

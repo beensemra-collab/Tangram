@@ -1,0 +1,405 @@
+import {
+  MaterialPaletteId,
+  getPieceTonesForMaterial,
+  mulberry32,
+} from '../game/themes';
+
+interface WoodDefsProps {
+  idPrefix: string;
+  material?: MaterialPaletteId;
+  isDarkCavity?: boolean;
+}
+
+/**
+ * Deterministic procedural SVG hardwood & material definitions:
+ * - Organic cathedral grain arches, elliptical knots, and fine longitudinal fibers
+ *   for natural wood, classic stained wood, sunset, pastel, and marshmallow palettes.
+ * - Distinct marble veining, Iznik tile, magma fissure, stained-glass, and brushed metal patterns.
+ * - Shared deep recessed pocket inner-shadow filter + contact/seated/lifted block shadows.
+ */
+export function WoodDefs({ idPrefix, material = 'natural', isDarkCavity = true }: WoodDefsProps) {
+  const tones = getPieceTonesForMaterial(material);
+  const isWoodLike =
+    material === 'natural' ||
+    material === 'classic' ||
+    material === 'sunset' ||
+    material === 'pastel' ||
+    material === 'marshmallow';
+
+  return (
+    <defs>
+      {tones.map((tone, idx) => {
+        const rng = mulberry32((idx + 1) * 9173 + material.length * 313);
+        const knotX = 0.55 + rng() * 1.45;
+        const knotY = 0.36 + rng() * 0.54;
+        const knotRx = 0.22 + rng() * 0.14;
+        const knotRy = 0.068 + rng() * 0.038;
+        const w1 = 0.11 + rng() * 0.07;
+        const w2 = 0.34 + rng() * 0.07;
+        const w3 = 0.62 + rng() * 0.07;
+        const w4 = 0.88 + rng() * 0.07;
+        // Per-species subtle grain orientation so every plank feels individually milled
+        const grainAngle = [-6, 4, -2, 8, -9, 3, -4, 6, -3, 5][idx % 10];
+        const grainDarkAlpha =
+          material === 'pastel' || material === 'marshmallow'
+            ? 0.14
+            : 0.26 + rng() * 0.08; // 0.26..0.34
+        const grainLightAlpha =
+          material === 'pastel' || material === 'marshmallow'
+            ? 0.1
+            : 0.18 + rng() * 0.06; // 0.18..0.24
+
+        return (
+          <g key={`${material}-${idx}`}>
+            {/* Pillow top glaze gradient — luminous top-left to deep rich bottom-right */}
+            <linearGradient
+              id={`${idPrefix}-wood-grad-${idx}`}
+              x1="0%"
+              y1="0%"
+              x2="100%"
+              y2="100%"
+            >
+              <stop offset="0%" stopColor={tone.highlight} stopOpacity="0.98" />
+              <stop offset="28%" stopColor={tone.fill} />
+              <stop offset="76%" stopColor={tone.fill} />
+              <stop offset="100%" stopColor={tone.fillMid} />
+            </linearGradient>
+
+            {/* Crisp directional 3D pillow inner bevel (clipped inside each inset tile!) */}
+            <linearGradient
+              id={`${idPrefix}-bevel-grad-${idx}`}
+              x1="0%"
+              y1="0%"
+              x2="100%"
+              y2="100%"
+            >
+              <stop offset="0%" stopColor={material === 'iznik' ? '#FFFFFF' : tone.highlight} stopOpacity={material === 'iznik' ? '0.68' : '0.62'} />
+              <stop offset="38%" stopColor={tone.highlight} stopOpacity="0.22" />
+              <stop offset="62%" stopColor={tone.edge} stopOpacity="0.42" />
+              <stop offset="100%" stopColor={tone.stroke} stopOpacity="0.72" />
+            </linearGradient>
+
+            {/* Deterministic wood grain / material texture locked in local piece space */}
+            <pattern
+              id={`${idPrefix}-wood-grain-${idx}`}
+              width="2.6"
+              height="1.25"
+              patternUnits="userSpaceOnUse"
+              patternTransform={isWoodLike ? `rotate(${grainAngle})` : undefined}
+            >
+              {isWoodLike ? (
+                <>
+                  {/* Dark growth rings curving organically around knot */}
+                  <path
+                    d={`M0 ${w1} C${knotX * 0.45} ${w1 - 0.045}, ${knotX - knotRx * 1.6} ${knotY - knotRy * 2.2}, ${knotX} ${knotY - knotRy * 2.15} C${knotX + knotRx * 1.6} ${knotY - knotRy * 2.2}, ${knotX + 0.65} ${w1 + 0.045}, 2.6 ${w1}`}
+                    fill="none"
+                    stroke={tone.stroke}
+                    strokeOpacity={grainDarkAlpha}
+                    strokeWidth="0.022"
+                  />
+                  <path
+                    d={`M0 ${w2} C${knotX * 0.42} ${w2 - 0.05}, ${knotX - knotRx * 1.85} ${knotY - knotRy * 1.25}, ${knotX} ${knotY - knotRy * 1.2} C${knotX + knotRx * 1.85} ${knotY - knotRy * 1.25}, ${knotX + 0.72} ${w2 + 0.05}, 2.6 ${w2}`}
+                    fill="none"
+                    stroke={tone.stroke}
+                    strokeOpacity={grainDarkAlpha * 0.9}
+                    strokeWidth="0.018"
+                  />
+                  <ellipse
+                    cx={knotX}
+                    cy={knotY}
+                    rx={knotRx}
+                    ry={knotRy}
+                    fill="none"
+                    stroke={tone.stroke}
+                    strokeOpacity={grainDarkAlpha * 0.88}
+                    strokeWidth="0.018"
+                  />
+                  <ellipse
+                    cx={knotX}
+                    cy={knotY}
+                    rx={knotRx * 0.52}
+                    ry={knotRy * 0.52}
+                    fill="none"
+                    stroke={tone.stroke}
+                    strokeOpacity={grainDarkAlpha * 0.72}
+                    strokeWidth="0.015"
+                  />
+                  <path
+                    d={`M0 ${w3} C${knotX * 0.46} ${w3 + 0.05}, ${knotX - knotRx * 1.75} ${knotY + knotRy * 1.35}, ${knotX} ${knotY + knotRy * 1.4} C${knotX + knotRx * 1.75} ${knotY + knotRy * 1.35}, ${knotX + 0.78} ${w3 - 0.04}, 2.6 ${w3}`}
+                    fill="none"
+                    stroke={tone.stroke}
+                    strokeOpacity={grainDarkAlpha * 0.84}
+                    strokeWidth="0.018"
+                  />
+                  <path
+                    d={`M0 ${w4} C0.65 ${w4 + 0.04}, 1.45 ${w4 - 0.045}, 2.05 ${w4 + 0.03} C2.3 ${w4 + 0.04}, 2.45 ${w4 + 0.01}, 2.6 ${w4}`}
+                    fill="none"
+                    stroke={tone.stroke}
+                    strokeOpacity={grainDarkAlpha * 0.78}
+                    strokeWidth="0.016"
+                  />
+                  {/* Soft light earlywood grain bands & horizontal fibers */}
+                  <path
+                    d={`M0 ${(w1 + w2) * 0.5} Q${knotX * 0.7} ${(w1 + w2) * 0.5 - 0.028}, 2.6 ${(w1 + w2) * 0.5 + 0.02}`}
+                    fill="none"
+                    stroke={tone.highlight}
+                    strokeOpacity={grainLightAlpha}
+                    strokeWidth="0.016"
+                  />
+                  <path
+                    d={`M0 ${(w2 + w3) * 0.52} Q${knotX * 1.1} ${(w2 + w3) * 0.52 + 0.036}, 2.6 ${(w2 + w3) * 0.52 - 0.02}`}
+                    fill="none"
+                    stroke={tone.highlight}
+                    strokeOpacity={grainLightAlpha}
+                    strokeWidth="0.015"
+                  />
+                  <path
+                    d={`M0 ${w3 + 0.14} Q1.3 ${w3 + 0.11}, 2.6 ${w3 + 0.14}`}
+                    fill="none"
+                    stroke={tone.stroke}
+                    strokeOpacity={grainLightAlpha * 0.78}
+                    strokeWidth="0.011"
+                  />
+                  <line
+                    x1="0"
+                    y1={w1 + 0.1}
+                    x2="2.6"
+                    y2={w1 + 0.11}
+                    stroke={tone.stroke}
+                    strokeOpacity={grainLightAlpha * 0.7}
+                    strokeWidth="0.009"
+                  />
+                  <line
+                    x1="0"
+                    y1={w4 + 0.12}
+                    x2="2.6"
+                    y2={w4 + 0.11}
+                    stroke={tone.highlight}
+                    strokeOpacity={grainLightAlpha * 0.85}
+                    strokeWidth="0.01"
+                  />
+                  {/* Ultra-fine deterministic wood pore / vessel flecks (60fps, zero feTurbulence bloat) */}
+                  {Array.from({ length: 14 }, (_, pi) => {
+                    const px = rng() * 2.42;
+                    const py = 0.06 + rng() * 1.12;
+                    const plen = 0.055 + rng() * 0.14;
+                    const isLightPore = pi % 4 === 0;
+                    return (
+                      <line
+                        key={`pore-${pi}`}
+                        x1={px}
+                        y1={py}
+                        x2={px + plen}
+                        y2={py + (rng() - 0.5) * 0.012}
+                        stroke={isLightPore ? tone.highlight : tone.stroke}
+                        strokeOpacity={isLightPore ? 0.075 : 0.095}
+                        strokeWidth={0.008}
+                        strokeLinecap="round"
+                      />
+                    );
+                  })}
+                </>
+              ) : material === 'marble' ? (
+                <>
+                  <path
+                    d={`M0 ${w1} C0.65 ${w2}, 1.35 ${w1 - 0.05}, 2.05 ${w3} C2.3 ${w3 + 0.04}, 2.48 ${w2}, 2.6 ${w1}`}
+                    fill="none"
+                    stroke={tone.highlight}
+                    strokeOpacity="0.46"
+                    strokeWidth="0.028"
+                  />
+                  <path
+                    d={`M0 ${w3} C0.65 ${w4}, 1.7 ${w2}, 2.6 ${w3}`}
+                    fill="none"
+                    stroke={tone.stroke}
+                    strokeOpacity="0.28"
+                    strokeWidth="0.016"
+                  />
+                  <path
+                    d={`M0.2 ${w2} L1.1 ${w3} L1.9 ${w2} L2.55 ${w4}`}
+                    fill="none"
+                    stroke={tone.stroke}
+                    strokeOpacity="0.16"
+                    strokeWidth="0.009"
+                  />
+                </>
+              ) : material === 'iznik' ? (
+                (() => {
+                  const isLightTile = idx === 0;
+                  const petalFill = isLightTile ? '#E89B82' : '#FFFFFF';
+                  const petalFillAlpha = isLightTile ? 0.62 : 0.22;
+                  const lineStroke = isLightTile ? '#4E77A8' : '#FFFFFF';
+                  const lineAlpha = isLightTile ? 0.68 : 0.5;
+                  const vineAlpha = isLightTile ? 0.28 : 0.22;
+                  return (
+                    <>
+                      {/* Delicate curved connecting vine arcs across the glaze */}
+                      <path
+                        d="M0 0.62 Q0.65 0.34, 1.3 0.62 T2.6 0.62 M0.65 0 Q0.92 0.62, 0.65 1.25 M1.95 0 Q1.68 0.62, 1.95 1.25"
+                        fill="none"
+                        stroke={lineStroke}
+                        strokeOpacity={vineAlpha}
+                        strokeWidth="0.022"
+                        strokeLinecap="round"
+                      />
+                      {/* Subtle kiln-fired glaze bubble rings */}
+                      <circle cx="0.22" cy="0.25" r="0.09" fill="none" stroke={lineStroke} strokeOpacity="0.11" strokeWidth="0.015" />
+                      <circle cx="1.52" cy="1.02" r="0.08" fill="none" stroke={lineStroke} strokeOpacity="0.1" strokeWidth="0.014" />
+                      {/* Stylized 3-petal İznik Tulip (Lale) */}
+                      <g transform="translate(0.65 0.62)">
+                        <path
+                          d="M0 0.24 C-0.19 0.21, -0.23 -0.04, -0.17 -0.2 L-0.06 -0.07 L0 -0.26 L0.06 -0.07 L0.17 -0.2 C0.23 -0.04, 0.19 0.21, 0 0.24 Z"
+                          fill={petalFill}
+                          fillOpacity={petalFillAlpha}
+                          stroke={lineStroke}
+                          strokeOpacity={lineAlpha}
+                          strokeWidth="0.028"
+                          strokeLinejoin="round"
+                        />
+                        <circle cx="0" cy="0.06" r="0.042" fill={isLightTile ? '#C84E3B' : '#FFFFFF'} fillOpacity="0.45" />
+                      </g>
+                      {/* Stylized 5-petal İznik Blossom (Çiçek) */}
+                      <g transform="translate(1.95 0.62)">
+                        {[0, 72, 144, 216, 288].map((ang) => (
+                          <ellipse
+                            key={ang}
+                            cx="0"
+                            cy="-0.145"
+                            rx="0.068"
+                            ry="0.115"
+                            transform={`rotate(${ang})`}
+                            fill={isLightTile ? '#FFFFFF' : '#FFFFFF'}
+                            fillOpacity={isLightTile ? 0.45 : 0.12}
+                            stroke={lineStroke}
+                            strokeOpacity={lineAlpha}
+                            strokeWidth="0.026"
+                          />
+                        ))}
+                        <circle cx="0" cy="0" r="0.056" fill={isLightTile ? '#E5A287' : '#FFFFFF'} fillOpacity={isLightTile ? 0.8 : 0.34} stroke={lineStroke} strokeOpacity={lineAlpha * 0.8} strokeWidth="0.02" />
+                      </g>
+                    </>
+                  );
+                })()
+              ) : material === 'magma' ? (
+                <>
+                  <path
+                    d={`M0 ${w2} L0.75 ${w1} L1.6 ${w3} L2.6 ${w2}`}
+                    fill="none"
+                    stroke={tone.highlight}
+                    strokeOpacity="0.42"
+                    strokeWidth="0.03"
+                  />
+                  <path
+                    d={`M0 ${w4} L0.95 ${w3} L1.9 ${w4} L2.6 ${w4}`}
+                    fill="none"
+                    stroke={tone.stroke}
+                    strokeOpacity="0.32"
+                    strokeWidth="0.02"
+                  />
+                </>
+              ) : material === 'stained' ? (
+                <>
+                  <path
+                    d="M0 0 L1.3 1.25 M1.3 0 L2.6 1.25 M0 1.25 L1.3 0 M1.3 1.25 L2.6 0"
+                    fill="none"
+                    stroke={tone.highlight}
+                    strokeOpacity="0.26"
+                    strokeWidth="0.018"
+                  />
+                  <path
+                    d="M0 0.62 H2.6"
+                    fill="none"
+                    stroke={tone.stroke}
+                    strokeOpacity="0.18"
+                    strokeWidth="0.012"
+                  />
+                </>
+              ) : (
+                <>
+                  <line x1="0" y1={w1} x2="2.6" y2={w1} stroke={tone.highlight} strokeOpacity="0.28" strokeWidth="0.014" />
+                  <line x1="0" y1={w2} x2="2.6" y2={w2} stroke={tone.stroke} strokeOpacity="0.18" strokeWidth="0.012" />
+                  <line x1="0" y1={w3} x2="2.6" y2={w3} stroke={tone.highlight} strokeOpacity="0.24" strokeWidth="0.014" />
+                  <line x1="0" y1={w4} x2="2.6" y2={w4} stroke={tone.stroke} strokeOpacity="0.16" strokeWidth="0.011" />
+                </>
+              )}
+            </pattern>
+          </g>
+        );
+      })}
+
+      {/* Soft pillowed glaze dome sheen (bright top-left ceramic bounce, subtle deep lower-right edge) */}
+      <linearGradient id={`${idPrefix}-varnish-sheen`} x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor="#FFFFFF" stopOpacity={material === 'iznik' ? '0.2' : '0.11'} />
+        <stop offset="44%" stopColor="#FFFBF0" stopOpacity="0.02" />
+        <stop offset="100%" stopColor="#081020" stopOpacity={material === 'iznik' ? '0.18' : '0.11'} />
+      </linearGradient>
+
+      {/* Dark/light milled cavity floor wood grain (seamless tile edges) */}
+      <pattern
+        id={`${idPrefix}-cavity-grain`}
+        width="3.6"
+        height="1.6"
+        patternUnits="userSpaceOnUse"
+      >
+        <path
+          d="M0 0.28 C0.9 0.16, 1.8 0.4, 2.7 0.24 C3.15 0.18, 3.4 0.26, 3.6 0.28 M0 0.78 C1.0 0.9, 1.9 0.66, 2.8 0.82 C3.2 0.88, 3.4 0.8, 3.6 0.78 M0 1.3 C0.9 1.18, 2.0 1.42, 2.9 1.26 C3.25 1.2, 3.45 1.28, 3.6 1.3"
+          fill="none"
+          stroke={isDarkCavity ? '#FFE8C6' : '#FFFFFF'}
+          strokeOpacity={isDarkCavity ? '0.028' : '0.18'}
+          strokeWidth="0.02"
+        />
+        <path
+          d="M0 0.52 C1.1 0.62, 2.1 0.42, 3.0 0.54 C3.3 0.58, 3.45 0.53, 3.6 0.52 M0 1.05 C0.8 0.95, 1.9 1.16, 2.8 1.02 C3.2 0.96, 3.45 1.04, 3.6 1.05"
+          fill="none"
+          stroke={isDarkCavity ? '#000000' : '#243448'}
+          strokeOpacity={isDarkCavity ? '0.2' : '0.045'}
+          strokeWidth="0.02"
+        />
+      </pattern>
+
+      {/* Refined CNC milled pocket rim gradient: crisp brushed champagne/brass lip on dark, slate on light */}
+      <linearGradient id={`${idPrefix}-pocket-rim`} x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor={isDarkCavity ? '#D8BC87' : '#2C3E50'} stopOpacity={isDarkCavity ? '0.62' : '0.68'} />
+        <stop offset="45%" stopColor={isDarkCavity ? '#B79762' : '#405469'} stopOpacity={isDarkCavity ? '0.46' : '0.52'} />
+        <stop offset="100%" stopColor={isDarkCavity ? '#F2DCAC' : '#FFFFFF'} stopOpacity={isDarkCavity ? '0.68' : '0.65'} />
+      </linearGradient>
+
+      {/* Soft milled recessed pocket inner shadow filter (balanced so frame edge stays legible) */}
+      <filter id={`${idPrefix}-pocket-depth`} x="-15%" y="-15%" width="130%" height="130%">
+        <feComponentTransfer in="SourceAlpha">
+          <feFuncA type="table" tableValues="1 0" />
+        </feComponentTransfer>
+        <feGaussianBlur stdDeviation="0.14" result="blurred" />
+        <feOffset in="blurred" dx="0.075" dy="0.1" result="offsetBlur" />
+        <feFlood floodColor="#000000" floodOpacity={isDarkCavity ? '0.62' : '0.38'} result="shadowColor" />
+        <feComposite in="shadowColor" in2="offsetBlur" operator="in" result="innerShadow" />
+        <feComposite in="innerShadow" in2="SourceAlpha" operator="in" />
+      </filter>
+
+      {/* Subtle concave corner Ambient Occlusion darkening without crushing pocket frame */}
+      <filter id={`${idPrefix}-pocket-ao`} x="-22%" y="-22%" width="144%" height="144%">
+        <feComponentTransfer in="SourceAlpha">
+          <feFuncA type="table" tableValues="1 0" />
+        </feComponentTransfer>
+        <feGaussianBlur stdDeviation="0.28" result="aoBlur" />
+        <feOffset in="aoBlur" dx="0.02" dy="0.03" result="aoOffset" />
+        <feFlood floodColor="#050200" floodOpacity={isDarkCavity ? '0.34' : '0.16'} result="aoColor" />
+        <feComposite in="aoColor" in2="aoOffset" operator="in" result="aoInner" />
+        <feComposite in="aoInner" in2="SourceAlpha" operator="in" />
+      </filter>
+
+      {/* Grounded contact shadow (resting 1cm solid wood blocks) & elevated lifted shadow (dragging/selected) */}
+      <filter id={`${idPrefix}-shadow-seated`} x="-10%" y="-10%" width="125%" height="130%">
+        <feDropShadow dx="0.01" dy="0.02" stdDeviation="0.016" floodColor="#080301" floodOpacity="0.4" />
+      </filter>
+
+      <filter id={`${idPrefix}-shadow-rest`} x="-18%" y="-18%" width="146%" height="156%">
+        <feDropShadow dx="0.042" dy="0.088" stdDeviation="0.058" floodColor="#060200" floodOpacity="0.52" />
+      </filter>
+
+      <filter id={`${idPrefix}-shadow-lift`} x="-28%" y="-28%" width="176%" height="186%">
+        <feDropShadow dx="0.095" dy="0.21" stdDeviation="0.145" floodColor="#040100" floodOpacity="0.62" />
+      </filter>
+    </defs>
+  );
+}

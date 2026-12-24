@@ -1,0 +1,615 @@
+Aşağıda, gönderdiğin tüm özellikleri tek bir oyundan bağımsız, evrensel tasarım
+sistemi altında birleştiren eksiksiz doküman yer almaktadır. Bu metni doğrudan
+MASTER_DESIGN_SYSTEM.md olarak kaydedebilir, tüm yeni oyun projelerinde tasarım
+kılavuzu veya yapay zekâ sistem promptu olarak kullanabilirsin.
+
+DOKUNSAL ATÖLYE TASARIM SİSTEMİ (EVRENSEL MASTER DESIGN DNA)
+
+Bu sistem; bulmaca, masa, kart, blok yerleştirme, strateji veya mantık türündeki
+herhangi bir dijital oyunu güneş alan veya yumuşak mum/LED ışıklı gerçek bir
+ahşap, mermer, çini ve fırçalı pirinç masaüstü atölye nesnesine dönüştürmek için
+oluşturulmuş tekil kaynak standarttır.
+
+1. Tasarım Felsefesi & Temel İlkeler
+
+  - Estetik Yön (Sessiz Lüks & Zanaat Atölyesi): Dijital düz ekran veya
+    "uygulama" hissi değil; elde işlenmiş masif ahşap, doğal taş ve pirinçten
+    yapılmış fiziksel bir masaüstü oyunu hissi verilir.
+  - Tek ve Tutarlı Işık Kaynağı: Sahnedeki tüm öğeler (şasi, perçinler, oyma
+    hazne, yuvalar, oyun taşları/parçaları ve gölgeler) sol-üst 45° ana ışıktan
+    aydınlanır.
+  - 6 Katmanlı Derinlik Hiyerarşisi:
+    1.  Stüdyo Atmosferi: studioBg + 2 yumuşak radial-gradient oda/masa ışığı.
+    2.  Dual-Layer Dünya Mirası Arka Planı: 4 kenar duvar yıkaması + bulanık
+        ışık halkası + net oyma SVG motif (merkezde maskeli, tahta arkasında
+        sade).
+    3.  Ana Şasi (Çerçeve): Dışarı doğru yükselen chassisFrom → chassisVia →
+        chassisTo yüzeyi, deterministik ahşap/taş damar çizgileri (grainStroke)
+        ve 4 köşe pirinç perçini.
+    4.  Oyma Hazne: cavityBg + belirgin içe oyulmuş inset gölge.
+    5.  Hücre / Parça Yuvaları: socketBg, socketHoverBg ve inactiveSocket.
+    6.  Fiziksel Oyun Parçaları: Çok katmanlı 3B kalınlık veya 3/4 izometrik
+        prizma, taban temas gölgesi ve kontrollü parlama şeridi.
+  - Renk & Yüzey Disiplini: Taş/parça renkleri asla saf beyaz/krem veya çamur
+    siyaha düşmez. Açık zeminlerde koyu dış kontur, koyu zeminlerde aydınlık
+    mimari kenar çizgisi kullanılır.
+  - Sıfır Görsel Gürültü: Aşırı neon parlama, şişkin rozet, log/telemetri yığını
+    ve iç içe kutucuklar yoktur. Negatif alan bilinçli bırakılır; her ekranda
+    tek baskın ana eylem bulunur.
+  - Kaydırmasız Oyun Sahnesi: Ana oyun ekranı %100 viewport'a (100dvh) sığar;
+    overscroll-behavior: none, user-select: none (input ve textarea hariç).
+  - Çoklu Duyusal Uyum (Ahenk): Masa teması + parça malzemesi + ses profili tek
+    bir Ahenk mantığıyla birbirine bağlanır.
+
+2. Dil, Terminoloji, Mikro-Metin ve Erişilebilirlik
+
+  - Desteklenen Diller: TR (varsayılan), EN, DE (genişletilebilir i18n yapısı).
+  - Ses Tonu: Kısa, ölçülü, saygılı, samimi usta atölye dili. Gereksiz teknik
+    terim, ünlem işareti ve abartılı motivasyon cümleleri kullanılmaz.
+  - Türkçe Büyük Harf Kuralı: Türkçe metinlerde büyük harfe dönüşüm her zaman
+    toLocaleUpperCase('tr-TR') ile yapılır (i → İ, ı → I hatasını önlemek için).
+  - Etiket & Taşma Koruması: Sayısal göstergeler kısa etiket + sabit genişlikli
+    değer biçimindedir (ör. Seviye: 12/300 · ★ 34/900 · 5 × 5). Uzun
+    etiketler/tema adları truncate ile kısalırken boyut veya sayaç her zaman
+    shrink-0 whitespace-nowrap ile korunur.
+  - Erişilebilirlik: Tüm ikon butonlarında açıklayıcı aria-label, title ve
+    toggle durumlarında aria-pressed bulunur.
+
+3. Tipografi Sistemi & Ölçek Hiyerarşisi
+
+Google Fonts (index.html)
+
+<link
+  href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+  rel="stylesheet"
+/>
+
+CSS Değişkenleri (index.css)
+
+:root {
+  --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums; /* Rakam değişiminde titreşimi önler */
+}
+
+Tipografi Kullanım Tablosu
+
+| Alan                                  | Font                     | Ağırlık | Boyut / Stil                                                                             |
+| :------------------------------------ | :----------------------- | :------ | :--------------------------------------------------------------------------------------- |
+| Hero başlık (`h1`)                    | Bricolage Grotesque      | 700     | `clamp(2.75rem, 5.2vw, 4.5rem)`, `leading-[0.98]`, `tracking-tight`, `textWrap: balance` |
+| Modal başlıkları (`h2`)               | Bricolage Grotesque      | 700     | `1.125rem–1.875rem`                                                                      |
+| Ana CTA butonları                     | Bricolage Grotesque      | 600–700 | `1rem–1.125rem` (`14–18px`), `h-14`, `rounded-2xl`                                       |
+| Gövde metni / Açıklama                | Plus Jakarta Sans        | 400–600 | `0.875rem–1.0625rem` (`14–17px`), `leading-relaxed`                                      |
+| Menü / Standart butonlar              | Plus Jakarta Sans        | 500–600 | `0.75rem–1rem` (`12–16px`)                                                               |
+| Mod kartı başlık / alt bilgi          | Plus Jakarta Sans / Mono | 600     | Başlık `12px`, alt bilgi `10px font-mono-num` (%85 opaklık)                              |
+| Üst şerit / Sayaç / Koordinat / İpucu | JetBrains Mono           | 500–600 | `11px` + `tabular-nums` zorunlu                                                          |
+| Dokunma / Kısayol ipucu               | Plus Jakarta Sans        | 400–500 | `11–12px`, tek satır, düşük kontrast                                                     |
+
+4. Semantik Renk Tokenları & Etkileşim Durumları
+
+Ana vurgu rengi Pişmiş Toprak (Terracotta) yalnızca ekrandaki baskın birincil
+eylem (CTA) için ayrılır.
+
+Açık Temalar (LIGHT_SEMANTIC)
+
+| Token                                                         | Değer                                                                    | Kullanım                                        |
+| :------------------------------------------------------------ | :----------------------------------------------------------------------- | :---------------------------------------------- |
+| `primary` / `primaryHover`                                    | `#D94E28` / `#C2421F`                                                    | Ana CTA butonu, aktif baskın seçim              |
+| `primaryTint` / `primaryText`                                 | `#FFF4F0` (metin `#B83A18`) / `#FFFFFF`                                  | Aktif sıcak vurgu yüzeyi / Primary buton yazısı |
+| `hintBg` / `hintBorder` / `hintText`                          | `#FFF8E6` (`#FFF9EC`) / `rgba(200,162,82,0.45)` / `#7C5911`              | İpucu, not modu, ödül/madalya, kilit            |
+| `warnBg` / `warnBorder` / `warnText` / `warnIcon`             | `#FFF7E6` / `rgba(217,130,24,0.35)` / `#9A5B0B` / `#D98218`              | Uyarı, kural çakışması, silgi modu              |
+| `successBg` / `successBorder` / `successText` / `successIcon` | `#EAF5EE` / `rgba(56,133,96,0.35)` / `#23583E` / `#388560`               | Tamamlanan bölüm, doğru doğrulama, zafer        |
+| Aktif Seçim Chip / İkincil Buton                              | Chip: `#1C1917` bg + `#FFF` · İkincil: `bg-white/90 border-[#1C1917]/12` | Dil/filtre seçicisi ve ikincil aksiyonlar       |
+| `::selection`                                                 | `rgba(217, 78, 40, 0.15)`                                                | Metin seçimi                                    |
+
+Koyu Temalar (DARK_SEMANTIC)
+
+| Token                                                         | Değer                                                                                | Kullanım                                                           |
+| :------------------------------------------------------------ | :----------------------------------------------------------------------------------- | :----------------------------------------------------------------- |
+| `primary` / `primaryHover`                                    | `#F0724D` (veya `#D94E28` + kenar `#E66541`) / `#DE5E3A`                             | Ana CTA butonu (yüksek kontrastlı koyu yüzeyde `#F0724D` önerilir) |
+| `primaryTint` / `primaryText`                                 | `#472B23` (veya `#3A221B`, metin `#FF997A`) / `#FFFFFF`                              | Aktif sıcak vurgu yüzeyi / Primary buton yazısı                    |
+| `hintBg` / `hintBorder` / `hintText`                          | `#46371F` (veya `#2A2218`) / `rgba(242,206,112,0.45)` / `#FAE198` (`#F4D584`)        | İpucu, not modu, ödül/madalya, kilit                               |
+| `warnBg` / `warnBorder` / `warnText` / `warnIcon`             | `#453118` / `rgba(248,198,102,0.45)` / `#FAD078` / `#F8C462`                         | Uyarı, kural çakışması, silgi modu                                 |
+| `successBg` / `successBorder` / `successText` / `successIcon` | `#233D2E` (`#1B2B22`) / `rgba(116,214,162,0.42)` / `#96ECC0` (`#7EE0AD`) / `#76D6A4` | Tamamlanan bölüm, doğru doğrulama, zafer                           |
+| Aktif Seçim Chip / İkincil Buton                              | Chip: `#F4EFE6` bg + `#1C1917` · İkincil: `bg-[#26201C] border-[#F4EFE6]/12`         | Dil/filtre seçicisi ve ikincil aksiyonlar                          |
+| `::selection`                                                 | `rgba(217, 78, 40, 0.25)`                                                            | Metin seçimi                                                       |
+
+5. 11 Stüdyo Teması (Tam Token Matrisi & İki Hazne Stratejisi)
+
+Her tema html[data-wood-theme="..."] ve <meta name="theme-color"> ile sayfa
+yüklenmeden önce uygulanır. Stüdyo zemininde iki yumuşak radial-gradient
+atmosfer ışığı bulunur (biri tahta bölgesinde sıcak/renkli %11–17, diğeri
+sol-üstte aydınlık dolgu %12–92).
+
+Sistem, oyun mekaniğine göre seçilebilen iki hazne/kontrast yaklaşımı sunar:
+
+  - Mod A — Aydınlık Mimari Hazne (Sayısal, izometrik, çok detaylı taşlar veya
+    koyu olmayan zeminli tahtalar için): Açık temalarda açık renk oyuk
+    (cavityBg), koyu temalarda "siyaha boğulmayan" aydınlatılmış mimari koyuluk
+    kullanılır.
+  - Mod B — Derin Kontrastlı Oyuk (Blok/şekil yerleştirme ve silüet ayrışması
+    gerektiren oyunlar için): Açık masaüstünde bile tahta çerçeve ve oyuk koyu
+    masif ceviz/ebanoz tonunda tutularak parçaların yuvadan mücevher gibi
+    ayrışması sağlanır.
+
+A. Açık Temalar (6)
+
+1. birch · İskandinav Huş (Kuzey Avrupa: Selburose Çiçekli Geometri)
+
+  - Ortak Yüzey & Metin: studioBg: #FBF7EE · textPrimary: #1E1A14 · textMuted:
+    #6E604D (#736552) · panelBg: #FFFDF9 · panelSurface: #FFFFFF · panelWell:
+    #F3EAD8 · panelBorder: rgba(66,48,22,0.12)
+  - Pirinç & Sürgü: slider: #E8C27C → #B88438 → #80571C · rulerText: active
+    #6B4410 (#6F4712), inside #6B563A, outside #8A7354
+  - Doku & Akustik: grainStroke: rgba(110,74,32,0.08) · swatch: #E5CFA8 /
+    #C28A42 · acoustic: { pitch: 1.13, decay: 0.94, knock: 1.10 }
+  - Şasi & Hazne (Mod A — Aydınlık): chassis: #EBD6AE → #D7B989 → #BC9A65
+    (border #F5E7CC) · cavityBg: #E4D8BE (border #BFA980) · socketBg: #F1E8D5 ·
+    socketHoverBg: #E7D8BA (border #CBB894) · inactiveSocket: #E9DEC8 / #C6B38E
+  - Şasi & Hazne (Mod B — Derin Oyuk): chassis: #EBD6AE → #D7B989 → #B8945F ·
+    cavityBg: #6F5436 · socketBg: #886845
+
+2. walnut · Ceviz (Varsayılan Tema · Art-Deco Yelpazesi)
+
+  - Ortak Yüzey & Metin: studioBg: #F4EFE6 (#EFEAE1) · textPrimary: #1E1915
+    (#1C1917) · textMuted: #6A5F54 (#6D645B) · panelBg: #FCFAF6 (#FAF8F4) ·
+    panelSurface: #FFFFFF · panelWell: #F1EAE0 (#F2EDE4) · panelBorder:
+    rgba(48,34,20,0.11)
+  - Pirinç & Sürgü: slider: #E7C877 → #B88D36 → #84601B · rulerText: active
+    #6F4A12 (Mod B: #E9C66F), inside #685644, outside #8A7765
+  - Doku & Akustik: grainStroke: rgba(66,40,18,0.09) · swatch: #A88660 / #E0BA62
+    · acoustic: { pitch: 0.94, decay: 1.10, knock: 0.92 }
+  - Şasi & Hazne (Mod A — Aydınlık): chassis: #C2A17B → #A4825D → #856442
+    (border #D6BC9B) · cavityBg: #E1D5C5 (border #B8A58D) · socketBg: #EFE7DA ·
+    socketHoverBg: #E3D4BE (border #C7B59D) · inactiveSocket: #E5DBCC / #C0AE96
+  - Şasi & Hazne (Mod B — Derin Oyuk): chassis: #4A372B → #33241B → #211711 ·
+    cavityBg: #17110D · socketBg: #231B15
+
+3. olive · Zeytin & Adaçayı (Peru: İnka Chakana)
+
+  - Ortak Yüzey & Metin: studioBg: #EBF0E6 (#EEF0E2) · textPrimary: #162118
+    (#1D1D17) · textMuted: #4B5E4E (#5D614D) · panelBg: #F6F9F3 (#FAF9F1) ·
+    panelSurface: #FFFFFF · panelWell: #E4EBE0 (#EFF0E3) · panelBorder:
+    rgba(34,62,40,0.13)
+  - Pirinç & Sürgü: Mod A slider: #86B86C → #53823D → #355926 (Mod B: #EBD18A →
+    #B38B3C → #7D5E22) · rulerText: active #2E5220 (Mod B: #F5DC93), inside
+    #445940, outside #6A8064
+  - Doku & Akustik: grainStroke: rgba(32,52,24,0.08) · swatch: #6E835E / #76A85E
+    · acoustic: { pitch: 1.07, decay: 0.96, knock: 1.08 }
+  - Şasi & Hazne (Mod A — Aydınlık): chassis: #8DA07B → #6D825D → #506243
+    (border #AEC09C) · cavityBg: #D4DFCD (border #A0B396) · socketBg: #E9F0E3 ·
+    socketHoverBg: #D9E6CF (border #B1C5A5) · inactiveSocket: #DCE5D6 / #A9BA9F
+  - Şasi & Hazne (Mod B — Derin Oyuk): chassis: #9C7040 → #77532C → #54381C ·
+    cavityBg: #312011 · socketBg: #412C18
+
+4. pomegranate · Nar & Terracotta (İspanya: Alhambra Kemeri)
+
+  - Ortak Yüzey & Metin: studioBg: #FBECE9 (#F6ECE8) · textPrimary: #291216
+    (#221716) · textMuted: #784D56 (#735854) · panelBg: #FFF7F6 (#FCF7F5) ·
+    panelSurface: #FFFFFF · panelWell: #F7E1E0 (#F3E7E3) · panelBorder:
+    rgba(110,28,44,0.13)
+  - Pirinç & Sürgü: Mod A slider: #F07C8D → #C9445C → #8C2538 (Mod B: #F0D796 →
+    #C6A04C → #8F6F27) · rulerText: active #821D31 (Mod B: #F2D68B), inside
+    #7C434C, outside #A36A73
+  - Doku & Akustik: grainStroke: rgba(84,18,30,0.08) · swatch: #AD4F58 / #E05D72
+    · acoustic: { pitch: 1.00, decay: 1.16, knock: 1.00 }
+  - Şasi & Hazne (Mod A — Aydınlık): chassis: #CC6E74 → #AD4F58 → #883640
+    (border #E5969B) · cavityBg: #EED4D1 (border #CA9B9B) · socketBg: #F7E7E5 ·
+    socketHoverBg: #EED2CF (border #D6A7A7) · inactiveSocket: #EED9D8 / #CCA0A0
+  - Şasi & Hazne (Mod B — Derin Oyuk): chassis: #7B3630 → #56221E → #391411 ·
+    cavityBg: #230C0B · socketBg: #321412
+
+5. carrara · Carrara & Buz (İtalya: Mermer & Pietra Dura)
+
+  - Ortak Yüzey & Metin: studioBg: #EEF3F7 (#F4F2EE) · textPrimary: #131C26
+    (#1D1E20) · textMuted: #4F6075 (#686A70) · panelBg: #F8FBFE (#FCFBF8) ·
+    panelSurface: #FFFFFF · panelWell: #E4ECF3 (#EEEDE8) · panelBorder:
+    rgba(24,52,82,0.12)
+  - Pirinç & Sürgü: Mod A slider: #6DA8E0 → #3874AE → #1F4D7A (Mod B: #EBD18A →
+    #BA913E → #87651F) · rulerText: active #1E4C78 (#7B5814), inside #44586E,
+    outside #6D8196
+  - Doku & Akustik: grainStroke: rgba(32,54,78,0.06) · swatch: #BCCBD9 / #3874AE
+    · acoustic: { pitch: 1.11, decay: 1.04, knock: 1.05 }
+  - Şasi & Hazne (Mod A — Aydınlık): chassis: #CBD6E2 → #AEBCCB → #8C9CAE
+    (border #E3ECF5) · cavityBg: #D6E0EA (border #A8B8C9) · socketBg: #E8EFF6 ·
+    socketHoverBg: #D6E3EF (border #B2C3D4) · inactiveSocket: #DCE5EE / #ACBACC
+  - Şasi & Hazne (Mod B — Derin Oyuk): chassis: #D8D4CC → #C4BFB5 → #ADA79B ·
+    cavityBg: #27292E · socketBg: #32353B
+
+6. cedar · Amber Sedir (Batı Afrika: Kente / Bogolan)
+
+  - Ortak Yüzey & Metin: studioBg: #FAF1E7 (#F9EFE6) · textPrimary: #241812 ·
+    textMuted: #7B5A49 · panelBg: #FEF9F4 (#FDF8F3) · panelSurface: #FFFFFF ·
+    panelWell: #F4E8DD · panelBorder: rgba(104,50,23,0.12)
+  - Pirinç & Sürgü: slider: #F7CC8B → #CE8945 → #945821 · rulerText: active
+    #7B4212 (Mod B: #FFD491), inside #7A5438, outside #9C7354
+  - Doku & Akustik: grainStroke: rgba(92,42,14,0.08) · swatch: #CC8654 / #F3B469
+    · acoustic: { pitch: 1.09, decay: 1.02, knock: 1.05 }
+  - Şasi & Hazne (Mod A — Aydınlık): chassis: #D69464 → #B87648 → #94582F
+    (border #E7AF84) · cavityBg: #EBD7C3 (border #C8A689) · socketBg: #F4E5D5 ·
+    socketHoverBg: #EAD2BA (border #CFAF91) · inactiveSocket: #ECDBC9 / #C7A689
+  - Şasi & Hazne (Mod B — Derin Oyuk): chassis: #B86A3F → #924D29 → #6A3317 ·
+    cavityBg: #2B150B · socketBg: #3D1E10
+
+B. Koyu Temalar (5 — Siyaha Boğulmayan Mimari Koyuluk & Gece Stüdyosu)
+
+7. night · Gece (Fas: Zellige 8-Köşeli Yıldız)
+
+  - Mod A (Aydınlatılmış Mimari): studioBg: #27201B · textPrimary: #FAF5ED ·
+    textMuted: #C9BEB0 · panelBg: #332A23 · panelSurface: #3E332B · panelWell:
+    #231C17 · panelBorder: rgba(250,242,228,0.18) · chassis: #4D3E32 → #3B2F25 →
+    #2B221A (border #6B5747) · cavityBg: #251C16 (border #17110D) · socketBg:
+    #332820 · socketHoverBg: #423429 (border #5C4A3B) · inactiveSocket: #201813
+    / #382C22 · slider: #F4DC94 → #CAA045 → #946E24
+  - Mod B (Derin Gece): studioBg: #151210 · textPrimary: #F4EFE6 · textMuted:
+    #AFA599 · panelBg: #211C18 · panelWell: #181411 · chassis: #312A24 → #221C18
+    → #15110E · cavityBg: #0E0B09 · socketBg: #191410 · slider: #EAD085 →
+    #B8903A → #84621D
+  - Ortak Metrik: rulerText: active #FAE08C (#F3D27A), inside #E4D4BA, outside
+    #998977 · grainStroke: rgba(245,214,168,0.085) · swatch: #3A3027 / #F0CA6C ·
+    acoustic: { pitch: 0.90, decay: 1.18, knock: 0.96 }
+
+8. velvet · Kadife (Rusya: Fabergé Madalyonu)
+
+  - Mod A (Aydınlatılmış Mimari): studioBg: #18362C · textPrimary: #F7F3E8 ·
+    textMuted: #BDDBD0 · panelBg: #204538 · panelSurface: #285646 · panelWell:
+    #152F26 · panelBorder: rgba(240,206,118,0.24) · chassis: #316350 → #244C3D →
+    #1A382D (border #4D8B74) · cavityBg: #122920 (border #0A1A14) · socketBg:
+    #1B3B2F · socketHoverBg: #244F3F (border #366D59) · inactiveSocket: #10241C
+    / #264D3E · slider: #F7DF96 → #CFA448 → #997324
+  - Mod B (Derin Gece): studioBg: #0D211B · textPrimary: #F3EFE4 · textMuted:
+    #A7BEB3 · panelBg: #132B23 · panelWell: #0E201A · chassis: #204538 → #153127
+    → #0D2019 · cavityBg: #081510 · socketBg: #0F241C · slider: #F0D589 →
+    #C2973E → #8B671E
+  - Ortak Metrik: rulerText: active #FAE08E (#F4D47E), inside #D7EAE0, outside
+    #7CA392 · grainStroke: rgba(220,248,232,0.08) · swatch: #224F40 / #F0CC72 ·
+    acoustic: { pitch: 0.96, decay: 1.20, knock: 0.92 }
+
+9. slate · Arduvaz (Japonya: Seigaiha Dalgası)
+
+  - Mod A (Aydınlatılmış Mimari): studioBg: #242D36 · textPrimary: #F4F6F9 ·
+    textMuted: #B7C2CE · panelBg: #2E3944 · panelSurface: #384553 · panelWell:
+    #202830 · panelBorder: rgba(244,246,249,0.18) · chassis: #495869 → #384452 →
+    #29323D (border #677A8F) · cavityBg: #1B232B (border #10151A) · socketBg:
+    #26313C · socketHoverBg: #32404E (border #47596B) · inactiveSocket: #181F26
+    / #313E4A · slider: #F5C99A → #C98A52 → #945D2E
+  - Mod B (Derin Gece): studioBg: #161B20 · textPrimary: #EEF1F4 · textMuted:
+    #99A4B0 · panelBg: #1F262D · panelWell: #171D23 · chassis: #343E49 → #262E37
+    → #1A2027 · cavityBg: #0F1317 · socketBg: #1A2128 · slider: #EAB987 →
+    #B87A45 → #844F24
+  - Ortak Metrik: rulerText: active #FAC48C (#F0B67D), inside #D7E0E8, outside
+    #8595A6 · grainStroke: rgba(210,226,242,0.08) · swatch: #3B4754 / #E6AA70 ·
+    acoustic: { pitch: 0.88, decay: 1.14, knock: 1.02 }
+
+10. obsidian · Obsidyen & Kor (Çin: Huiwen Kafesi)
+
+  - Mod A (Aydınlatılmış Mimari): studioBg: #241A1E · textPrimary: #FAF5F2 ·
+    textMuted: #D1C4BF · panelBg: #32252A · panelSurface: #3E2E34 · panelWell:
+    #21181B · panelBorder: rgba(255,144,92,0.28) · chassis: #5E2E2B → #472120 →
+    #311617 (border #944435) · cavityBg: #241315 (border #14090B) · socketBg:
+    #331B1E · socketHoverBg: #442428 (border #693632) · inactiveSocket: #1E0F11
+    / #3D1E1C · slider: #FFB27A → #F0642E → #AD3410
+  - Mod B (Derin Gece): studioBg: #09090D · textPrimary: #F5F1EE · textMuted:
+    #A89E9B · panelBg: #131318 · panelWell: #0D0D11 · chassis: #361A18 → #221010
+    → #120808 · cavityBg: #0A0506 · socketBg: #180B0C · slider: #FF9E5E →
+    #E64E1B → #8F2407
+  - Ortak Metrik: rulerText: active #FF9B63 (#FF8547), inside #E8CAC0, outside
+    #947B75 · grainStroke: rgba(255,134,82,0.10) · swatch: #3B1E1F / #FF753B ·
+    acoustic: { pitch: 0.85, decay: 1.22, knock: 1.04 }
+
+11. sapphire · Safir Katedral (Türkiye: İznik Çini)
+
+  - Mod A (Aydınlatılmış Mimari): studioBg: #182542 · textPrimary: #F4F7FC ·
+    textMuted: #BACAE3 · panelBg: #213257 · panelSurface: #293F6D · panelWell:
+    #15213B · panelBorder: rgba(156,196,255,0.24) · chassis: #314D87 → #243A6A →
+    #19294D (border #5778BA) · cavityBg: #121E3A (border #0B1224) · socketBg:
+    #1C2F57 · socketHoverBg: #263F73 (border #3B5A99) · inactiveSocket: #101B34
+    / #283E6B · slider: #FAE7AC → #D6B156 → #9C7B2E
+  - Mod B (Derin Gece): studioBg: #0E1526 · textPrimary: #EEF2FA · textMuted:
+    #9DB0CF · panelBg: #152036 · panelWell: #10182B · chassis: #223663 → #162547
+    → #0D1730 · cavityBg: #080E1E · socketBg: #101B36 · slider: #F4DFA0 →
+    #C9A44C → #8C6D24
+  - Ortak Metrik: rulerText: active #FAE7AC (#F4DFA0), inside #D4E1F7, outside
+    #7F96BF · grainStroke: rgba(190,218,255,0.085) · swatch: #284178 / #8FC2FA ·
+    acoustic: { pitch: 1.04, decay: 1.15, knock: 0.98 }
+
+6. Malzeme Koleksiyonları, Parça Renk Kuralları ve Ahenk Matrisi
+
+A. 10 Malzeme Koleksiyonu & Ahenk Eşleşmesi
+
+Ahenk Butonu Mantığı: Mevcut kombinasyon uyumsuzsa seçili malzemeye uygun masa
+(woodTheme) ve ses (soundProfile) ikilisine getirir; zaten uyumluysa son
+tekrarları önleyerek STUDIO_HARMONY_COMBOS listesindeki bir sonraki uyumlu
+üçlüye geçer.
+
+| Koleksiyon ID & Ad                  | Desen Modu    | Örnek İkili         | Önerilen Tema / Ses *(1-1 Eşleşme)* | Alternatif Önerilen *(Akustik/Kontrast)* |
+| :---------------------------------- | :------------ | :------------------ | :---------------------------------- | :--------------------------------------- |
+| `natural` · Masif Ahşap             | `wood`        | `#DFA14B / #6B432D` | `walnut` / `wood`                   | `walnut` / `wood`                        |
+| `classic` · Klasik Renkli           | `wood`        | `#2D7FA3 / #CA3D34` | `night` / `brass`                   | `night` / `brass`                        |
+| `marble` · Doğal Mermer             | `marble`      | `#EFECE6 / #1E5C54` | `carrara` / `marble`                | `carrara` / `marble`                     |
+| `iznik` · İznik Çini                | `iznik`       | `#1D5CB8 / #188C8C` | `sapphire` / `crystal`              | `sapphire` / `crystal`                   |
+| `sunset` · Gün Batımı               | `sunset`      | `#F76E2A / #A854C9` | `cedar` / `wind`                    | `cedar` / `bamboo`                       |
+| `magma` · Magma Taşı                | `magma`       | `#343138 / #FF6B1A` | `obsidian` / `brass`                | `obsidian` / `brass`                     |
+| `stained` · Vitray Cam              | `stained`     | `#1E6AD4 / #E89D1E` | `velvet` / `crystal`                | `sapphire` / `crystal`                   |
+| `metallic` · Metalik & Sedef        | `metallic`    | `#E6B84C / #3F8C7E` | `slate` / `brass`                   | `velvet` / `brass`                       |
+| `pastel` · Botanik / Bauhaus Pastel | `pastel`      | `#DF8696 / #7FB392` | `olive` / `bamboo`                  | `birch` / `bamboo`                       |
+| `marshmallow` · Şeker & Pop         | `marshmallow` | `#FF9CC2 / #90E6D4` | `pomegranate` / `wind`              | `birch` / `bamboo`                       |
+
+B. Set 1 — 6 Seviyeli Yüksek Ayrışmalı Oyun Taşı Paleti
+
+Ardışık değerler/seviyeler sıcak–soğuk zıtlığıyla dizilir (yan yana gelen 2–3
+ve 5–6 asla aynı renk ailesine düşmez):
+
+1.  Altın / Bal / Kum / Çelik (hafif) · 2. Serin Turkuaz / Deniz Mavisi (hafif)
+    · 3. Sıcak Mercan / Bakır / Kırmızı (orta) · 4. Yaprak / Orman Yeşili veya
+    Kobalt (orta) · 5. Canlı Gül / Fuşya / Mürdüm veya Pirinç (koyu) · 6. Derin
+    Çivit / Kraliyet Moru / Şarap (koyu).
+
+| Palet         | 1\. Seviye | 2\. Seviye | 3\. Seviye | 4\. Seviye | 5\. Seviye | 6\. Seviye |
+| :------------ | :--------- | :--------- | :--------- | :--------- | :--------- | :--------- |
+| `natural`     | `#ECCB56`  | `#3F9CB3`  | `#CF5834`  | `#4F9452`  | `#C44A7E`  | `#3D488C`  |
+| `classic`     | `#ECC038`  | `#2CAED1`  | `#D9433B`  | `#48A64E`  | `#CC4590`  | `#4A48A6`  |
+| `marble`      | `#E6CC7A`  | `#48A3BA`  | `#C95A42`  | `#52945B`  | `#BF4E82`  | `#3F4E94`  |
+| `iznik`       | `#E6BC55`  | `#2BB8CF`  | `#D4423C`  | `#409C5F`  | `#C44586`  | `#4B48A3`  |
+| `sunset`      | `#F2C254`  | `#42A8BD`  | `#E04D38`  | `#589659`  | `#D64588`  | `#534099`  |
+| `magma`       | `#EBB452`  | `#38A2B8`  | `#DB442E`  | `#539458`  | `#D13B78`  | `#524494`  |
+| `stained`     | `#EECA36`  | `#29B8D6`  | `#DE443E`  | `#46A854`  | `#D6459D`  | `#4F42AD`  |
+| `metallic`    | `#9FAAB8`  | `#35A18D`  | `#CF5D3A`  | `#4482CC`  | `#E0AB36`  | `#6D3E69`  |
+| `pastel`      | `#E6CD73`  | `#4EA6BA`  | `#CF644C`  | `#5C9C5E`  | `#C75884`  | `#475296`  |
+| `marshmallow` | `#F2CA3A`  | `#2EC4D6`  | `#EB524B`  | `#4AB35E`  | `#E34298`  | `#5446B8`  |
+
+C. Set 2 — Genişletilmiş 12 Parçalı Masif Malzeme Cetveli (natural)
+
+6'dan fazla farklı parça sınıfı/şekli olan oyunlar için 3 ağırlık kademeli
+(light / medium / dark), 5 çekirdek renkli (fill, highlight, edge, stroke,
+inkOnPiece) referans cetveli:
+
+| Ağaç / Doku Sınıfı | Ton / Ağırlık | `fill`    | `highlight` | `edge`    | `stroke`  | `inkOnPiece` |
+| :----------------- | :------------ | :-------- | :---------- | :-------- | :-------- | :----------- |
+| Akçaağaç           | `light`       | `#F5EDE0` | `#FFFBF3`   | `#CBB89A` | `#947F60` | `#2C2115`    |
+| Baltık Huş         | `light`       | `#EBD6A8` | `#F8E9C8`   | `#B4955C` | `#7D6333` | `#2C2115`    |
+| Küllü Dişbudak     | `light`       | `#BEB9B1` | `#DAD6CF`   | `#78736B` | `#4C4842` | `#22201D`    |
+| Doğal Meşe         | `light`       | `#CFA86E` | `#E8CA98`   | `#8C6732` | `#5E431B` | `#2C2115`    |
+| Bal Çam            | `medium`      | `#DFA14B` | `#F2BE72`   | `#965E18` | `#663D0B` | `#2B1B08`    |
+| Tik (Teak)         | `medium`      | `#BF7736` | `#DB9758`   | `#753E12` | `#4D2608` | `#FFF9F0`    |
+| Kiraz              | `medium`      | `#C55D3D` | `#E07F60`   | `#7A2D17` | `#511A0B` | `#FFF7F1`    |
+| Akdeniz Zeytini    | `medium`      | `#8E994C` | `#B4BF6E`   | `#4F5720` | `#323810` | `#FFFDF4`    |
+| Kestane            | `medium`      | `#A86A3E` | `#C78A5F`   | `#633718` | `#40220D` | `#FFF7F0`    |
+| Maun               | `dark`        | `#923026` | `#CA6A5F`   | `#4D120D` | `#2E0905` | `#FFF5F4`    |
+| Amerikan Cevizi    | `dark`        | `#6B432D` | `#A67A60`   | `#361E11` | `#1F1008` | `#FFF7F2`    |
+| Venge              | `dark`        | `#51443E` | `#96847A`   | `#281F1C` | `#15100D` | `#F5EFEA`    |
+
+D. Otomatik Ton Türetme & Yüzey Ayrışma Formülleri
+
+Tek bir ana fill renginden fiziksel taş tonlarını üretmek için:
+
+fillMid   = mix(fill, '#140E08', 0.16)
+highlight = mix(fill, '#FFFDF5', 0.36)
+edge      = mix(fill, '#140E08', 0.38)
+stroke    = mix(fill, '#0D0906', 0.58)
+ink       = contrast(fill, darkInk) >= contrast(fill, lightInk) ? darkInk : lightInk // Minimum WCAG ~3.9+
+weight    = tier <= 2 ? 'light' : tier <= 4 ? 'medium' : 'dark' // Renk + ses ağırlığı bağlantısı
+
+  - Tahtadan Kusursuz Ayrışma Kuralı:
+      - Açık tahta dış konturu: blendHex(tone.stroke, '#120C07', 0.26)
+      - Koyu tahta dış konturu: blendHex(tone.highlight, tone.fill, 0.42) (ince
+        ışıklı mimari rim)
+      - Ön yüz parlama şeridi: blendHex(tone.fill, tone.highlight, 0.16) (aşırı
+        beyazlatma yasak)
+      - Koyu/aydınlık detay dolgusu: Koyu detay blendHex(tone.stroke,
+        '#1C2430', 0.42), aydınlık/ışıklı detay blendHex(tone.windowLit,
+        '#FFE28A', 0.42)
+  - Deterministik Doku: Ahşap damarı, mermer çizgisi veya mikro doku üretiminde
+    Math.random() değil, sabit tohumlu mulberry32(seed) kullanılır; böylece
+    yeniden çizimde titreşim oluşmaz.
+
+7. Dünya Mirası Arka Plan Sistemi (StudioBackdrop)
+
+Sıfır görsel dosyası ve sıfır ağ isteği ile saf vektör SVG <pattern> olarak
+üretilir.
+
+  - İki Katmanlı Mimari LED Etkisi:
+    1.  Duvar Şerit Yıkaması: 4 kenardan içeri vuran yumuşak radyal ışık
+        havuzları (accentColor ve sliderFrom).
+    2.  Bulanık Işık Halkası (glowPattern): strokeWidth × 2.55, koyuda
+        blur(3.6px), açıkta blur(2.8px).
+    3.  Net Oyma Çizgi (crispPattern): strokeWidth × 1, koyuda
+        rgba(255,244,218,0.96), açıkta rgba(66,40,20,0.86).
+  - Merkez Temizleme Maskesi (Oyun Tahtasının Arkasını Sadeleştirmek İçin):
+      - Vitrin (showcase): radial-gradient(ellipse 72% 74% at 50% 48%,
+        rgba(0,0,0,0.13) 0%, rgba(0,0,0,0.75) 52%, rgba(0,0,0,1) 100%)
+      - Oyun İçi (play): radial-gradient(ellipse 62% 64% at 50% 50%,
+        rgba(0,0,0,0.14) 0%, rgba(0,0,0,0.68) 56%, rgba(0,0,0,1) 100%)
+  - Opaklıklar:
+      - crispOpacity: Vitrin koyu 0.48 / açık 0.34 · Oyun koyu 0.32 / açık 0.21
+      - glowOpacity: Vitrin koyu 0.64 / açık 0.34 · Oyun koyu 0.42 / açık 0.22
+
+8. Yüzeyler, Gölgeler, Köşe Yuvarlaklığı ve 3B Katmanlama Reçetesi
+
+A. Bileşen Yüzey Reçeteleri
+
+| Bileşen                     | Köşe (`border-radius`)           | Kenarlık & Gölge                                                                                                                                                                                                                                                            |
+| :-------------------------- | :------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Ana Oyun Şasisi**         | `16px–22px` (vitrin `26px`)      | `1.5px solid chassisBorder`. Koyu: `0 26px 64px -18px rgba(0,0,0,0.68), inset 0 1px 0 rgba(255,255,255,0.28), inset 0 -1.5px 0 rgba(0,0,0,0.45)`. Açık: `0 22px 52px -18px rgba(28,20,10,0.30), inset 0 1px 0 rgba(255,255,255,0.78), inset 0 -1.5px 0 rgba(88,64,34,0.22)` |
+| **Oyma Hazne**              | `12px–18px`                      | `1.5px solid cavityBorder`. Koyu/Derin Oyuk: `inset 0 8px 24px rgba(0,0,0,0.74)` (veya `inset 0 5px 16px rgba(0,0,0,0.68)`). Açık: `inset 0 5px 14px rgba(56,42,24,0.16)`                                                                                                   |
+| **Hücre / Yuva**            | `10px–12px`                      | `1px solid socketBorder`. Seçili/hedef: `2px–2.5px solid sliderFrom` + `0 0 0 1px/2px sliderFrom`                                                                                                                                                                           |
+| **Durum / Kenar Madalyonu** | `11px`                           | `1.2px solid`, yön belirten üçgen çentik (`4.5px`), sağ-üstte durum ikonu (uyarı / onay)                                                                                                                                                                                    |
+| **Köşe Pirinç Perçin**      | `9999px` (daire)                 | `12px–17px`, `145deg` `sliderFrom → sliderVia → sliderTo`, içinde ince `+` pusula çizgisi                                                                                                                                                                                   |
+| **Modaller**                | `16px` (`rounded-2xl`)           | Overlay `rgba(10,8,6,0.62–0.68)`, gölge `0 28px 64px -18px rgba(0,0,0,0.55)`                                                                                                                                                                                                |
+| **Ana CTA Butonu**          | `16px` (`rounded-2xl`)           | `h-14`, `135deg` `primary → primaryHover`, `0 16px 36px -12px rgba(217,78,40,0.68)`, `inset 0 1px 0 rgba(255,255,255,0.28)`                                                                                                                                                 |
+| **Cam / İkincil Kartlar**   | `12px–16px` (`rounded-xl`/`2xl`) | Koyu: `rgba(255,255,255,0.045)`, sınır `rgba(255,255,255,0.13)` (`border-[#F4EFE6]/12`). Açık: `rgba(255,255,255,0.72)` (`border-[#1C1917]/10–12`) + `backdrop-filter: blur(6px–8px)`                                                                                       |
+
+B. 3B Fiziksel Parça & Masif Kalınlık Reçetesi (preserve-3d Altın Kuralları)
+
+Taşlar/parçalar kâğıt gibi ince görünmemeli, döndürüldüğünde gerçek hacme sahip
+olmalıdır:
+
+  - Hücre Geometrisi:
+      - İç boşluk (pad): clamp(1.2px, cellSize * 0.036, 2.2px)
+      - Köşe yarıçapı (cornerR): Math.max(3, Math.round(cellSize * 0.13))
+      - Kalınlık (slabDepth): Math.max(11, Math.round(cellSize * 0.24))
+  - 8 Katmanlı Yekpare Gövde: Ön yüz SVG translateZ(0.25px) ve
+    backface-visibility: hidden; altında 8 adet translateZ(-z) katmanı (dış iki
+    kenar stroke, iç dilimler edge).
+  - Mühürlü Tek Parça Arka Yüz: translateZ(-slabDepth) rotateY(180deg) — önce
+    dış kontur (fill="none", stroke), üstüne fill={edge} (böylece iç birleşim
+    çizgileri sızmaz), <clipPath> içinde hafif damar ve merkezde atölye halka
+    mührü.
+  - Kritik CSS Kuralı: transform-style: preserve-3d taşıyan hiçbir elemana veya
+    üst atasına filter: drop-shadow(...) verilmez (tarayıcı 3B'yi düzleştirir).
+    Gölge ayrı bir kardeş (sibling) katmanda zeminde hareket eder (blur(2px
+    → 11px → 1px)).
+  - Ortak Perspektif: Her parçaya ayrı perspective() yerine oyun alanı
+    kapsayıcısına tek perspective: 1050px verilir; parçalar kendi ağırlık
+    merkezleri olan transform-origin: 50% 50% -${slabDepth / 2}px etrafında
+    döner.
+
+9. Hareket Dili & Fiziksel Animasyonlar (Motion Physics)
+
+  - Ağır Zanaat Malzemesi İlkesi: Lastik/kauçuk gibi zıplama yoktur. Yavaş
+    kalkış (cubic-bezier(0.32, 0, 0.28, 1)), tok orta momentum, hafif sönümlü
+    yerleşme (scale(0.99) → 1, 1.5px oturma + 0.7px mikro geri tepme).
+  - Kütle & Geometriye Göre Eksensel Hareket Profilleri:
+      - Uzun çubuk / ince form: Yatay yuvarlanma (rotateX(360deg), 1180 ms)
+      - Çerçeveli / kupa form: Sarkaçlı yan çevirme (rotateY(360deg) +
+        rotateZ(-7°→5°), 1300 ms)
+      - Kompakt blok: Çapraz ağır takla (rotate3d(0.85, 0.58, 0.14, 360deg),
+        1140 ms)
+      - Asimetrik uzun köşe: Menteşeli ağır devrilme (rotateX(-360deg) +
+        rotateZ(-11°→6°), 1380 ms)
+      - Merkez / kompleks parça: Yüksek kaldırma ve eğimli sergileme
+        (rotateY(360deg) + rotateX(18°→16°), 1440 ms)
+  - Kademeli Açılış Girişi: 90 → 240 → 390 → 530 → 690 ms gecikmeyle farklı
+    yönlerden giriş (opacity: 0 → 1 ilk %20 içinde tamamlanır).
+
+8 Çekirdek CSS Animasyonu
+
+/* Tümü @media (prefers-reduced-motion: reduce) altında { animation: none !important; } ile kapatılır */
+
+| Ad                   | Süre & Easing                            | Fiziksel His                                                    |
+| :------------------- | :--------------------------------------- | :-------------------------------------------------------------- |
+| `settle-pop`         | `190ms cubic-bezier(0.16, 1, 0.3, 1)`    | Parça yuvaya otururken `-7px → 1.2px` hafif ezilme → `0`        |
+| `piece-sheen`        | `520ms cubic-bezier(0.22, 1, 0.36, 1)`   | Yerleştirme sonrası yüzeyde diyagonal ışık süpürmesi            |
+| `kintsugi-seam`      | `640ms cubic-bezier(0.25, 0.7, 0.25, 1)` | Tamamlanan birleşim dikişinin altın gibi akarak çizilmesi       |
+| `board-shimmer`      | `750ms cubic-bezier(0.16, 1, 0.3, 1)`    | Zafer anında tahta üzerinden geçen geniş ışık bandı             |
+| `victory-piece-wave` | `520ms cubic-bezier(0.22, 1, 0.36, 1)`   | `(row + col) * 55ms` gecikmeli diyagonal dalga zıplaması        |
+| `star-stamp`         | `420ms cubic-bezier(0.22, 1, 0.36, 1)`   | Ödül yıldızlarının `scale(1.8) rotate(-14deg)` ile damgalanması |
+| `dead-pocket-pulse`  | `1.5s ease-in-out infinite`              | Hatalı/çelişen kenar veya yuva göstergesi için kehribar nabız   |
+| `victory-spark`      | `1050ms cubic-bezier(0.16, 1, 0.3, 1)`   | CSS değişkenli (`--vx`, `--vy`, `--vr`) 7 yönlü kıvılcım        |
+
+10. Web Audio Sentez & Dokunsal Geri Bildirim (audio.ts + haptics.ts)
+
+Sıfır ses dosyası; tamamı saf Web Audio API ile gerçek zamanlı sentezlenir.
+
+  - Master DSP Zinciri: 6 Profil Bus → Lowpass (7200Hz, Q 0.55) → WaveShaper
+    (tanh 1.16, 2x oversample) → DynamicsCompressor (-11dB, knee 15, ratio 5:1,
+    attack 2.5ms, release 160ms) → Master Gain (0.85) + Convolution Reverb
+    (0.86s IR, 1650Hz LP damp, wet 0.76).
+  - 6 Fiziksel Ses Profili: wood (Ahşap), marble (Mermer), wind (Rüzgar / pembe
+    gürültü), crystal (Kristal çan, 2.756 harmonik), bamboo (Bambu / Kalimba),
+    brass (Pirinç / Saat).
+  - Ağırlık Ölçeği (Parça Büyüklüğü / Tonuna Göre):
+      - light: pitch ×1.18, decay ×0.90
+      - medium: pitch ×1.00, decay ×1.00
+      - dark: pitch ×0.84, decay ×1.16
+  - 3 Aşamalı Senkron Etkileşim Sesi: %0 kalkış (playPickup) → %28 dönüş/çevirme
+    (playRotate/playFlip) → %83 oturma (playPlace, en tok vuruş).
+  - Harmonik Seri (Hızlı Ardışık Yerleştirme): 2.6s içinde art arda yerleşen
+    taşlarda perde aralığı: [1.0, 1.059, 1.122, 1.189, 1.26].
+  - Ses Hijyeni: Varsayılan ses %85; visibilitychange ile sekme gizlendiğinde
+    AudioContext.suspend(), geri dönüldüğünde resume().
+  - Haptic Mikro Titreşim (navigator.vibrate): pickup: 6ms · place: 11ms ·
+    rotate: 5ms · slider: 7ms · invalid: [14, 28, 14] · victory:
+    [14, 32, 18, 32, 28].
+
+11. Ekran Mimarisi, Duyarlı Düzen ve Sağlamlık Standartları
+
+  - Ana Ekran / Vitrin (TitleScreen):
+      - Tek satırlı 3 bölgeli üst çubuk (Marka · Sade metin linkleri · Tam ekran
+        + Ayarlar).
+      - max-w-[1680px] iki sütunlu kahraman vitrini (grid-cols-12, sol 7 sütun:
+        başlık, ikili ana eylem, 3×2 mod kartı matrisi / sağ 5 sütun: canlı
+        etkileşimli örnek oyun tahtası + stil seçici).
+      - Alt stüdyo şeridi: tek satırda tema madalyonları + malzeme paleti
+        seçicisi + Ahenk butonu.
+  - Oyun İçi 3 Duyarlı Düzen Modu:
+    1.  Masaüstü: Tahta merkezde; yedek/parça rafları tahtanın sağ/sol dibinde
+        simetrik kanatlar halinde; araç çubuğu altta kompakt tek satır dock.
+    2.  Yatay Mobil (landscape): Sol ince parça rafı, ortada tahta, sağda durum
+        ve aksiyon alanı.
+    3.  Dikey Mobil (portrait): Üstte kompakt araç şeridi, ortada tahta, altta
+        başparmak bölgesinde (≥ 44–46px dokunma hedefli, env(safe-area-inset-*)
+        korumalı) yatay raf/kontroller.
+  - Evrensel Kısayollar & Zafer Sonrası Akış:
+      - Klavye: Ok tuşları / WASD seç · Sayı tuşları veya Enter/Space yerleştir
+        · R/F döndür/çevir · N not · Ctrl+Z / Ctrl+Y (veya Z) geri/yinele · H
+        ipucu · C kontrol · P duraklat · F11 tam ekran · Esc/sağ tık aktif
+        seçimi bırak.
+      - Zafer modalı kapatılsa bile ("Tahtayı İncele"), süre donuk kalır ve
+        kullanıcı doğrudan Sonraki, Yeni, Tekrar Oyna ve Özeti Aç kontrollerine
+        erişir.
+  - Anti-FOUC (Sıfır Beyaz Parlama): index.html içinde React/uygulama
+    yüklenmeden hemen önce localStorage'dan temayı okuyup html[data-wood-theme],
+    document.documentElement.style.backgroundColor ve meta[name="theme-color"]
+    değerlerini ayarlayan senkron inline <script> eklenir.
+  - Sağlamlık & Hata Kurtarma: Kök seviyede çok dilli (TR/EN/DE) ErrorBoundary
+    bulunur; bozulan localStorage verileri otomatik yedeklenir, güvenli
+    sıfırlama yapılır ve kullanıcıya sade bir toast uyarısı gösterilir.
+
+12. Yeni Oyun Projelerine Entegrasyon & AI Prompt Şablonu
+
+5 Adımda Aktarma Kontrol Listesi
+
+1.  index.html içine 3 Google Font bağlantısını ve FOUC engelleyici senkron tema
+    scriptini ekle.
+2.  index.css içine tipografi değişkenlerini, 11 data-wood-theme tokenlarını,
+    overscroll-behavior: none ve prefers-reduced-motion dahil 8 keyframe
+    animasyonunu koy.
+3.  themes.ts içine 11 stüdyo temasını (oyunun doğasına göre Mod A Aydınlık veya
+    Mod B Derin Oyuk), 10 malzeme paletini, semantik renkleri ve mulberry32
+    deterministik doku fonksiyonunu ekle.
+4.  StudioBackdrop.tsx (vektör arka plan), audio.ts (Web Audio sentez) ve
+    haptics.ts (titreşim) modüllerini sıfır dış bağımlılıkla projeye bağla.
+5.  Oyun tahtasını Stüdyo → Dünya Mirası → Şasi + 4 Perçin → Oyma Hazne → Yuva
+    → 3B Parça katman sırasıyla sar; primary rengini yalnızca ekrandaki tek
+    baskın eyleme ayır.
+
+Kopyala-Yapıştır Evrensel AI Prompt Şablonu
+
+Bu oyunu "Dokunsal Atölye / Sessiz Lüks" tasarım sistemiyle inşa et:
+
+  - Atmosfer & Katmanlar: Tek sol-üst 45° ışık kaynağı; sıcak mat studioBg + 2
+    yumuşak radial-gradient ışık → dual-layer merkezde maskeli vektör
+    StudioBackdrop → ahşap/mermer damarlı ve 4 köşesinde pirinç perçinli şasi
+    çerçevesi → inset gölgeli oyma hazne → yuvalar → fiziksel oyun parçaları.
+    Neon, şişkin rozet ve görsel gürültü yok; kaydırmasız 100dvh oyun sahnesi.
+  - Tipografi & Dil: Bricolage Grotesque (başlıklar, CTA), Plus Jakarta Sans
+    (arayüz), JetBrains Mono + tabular-nums (tüm sayılar/sayaçlar). Türkçe için
+    toLocaleUpperCase('tr-TR'), taşmalarda truncate + shrink-0
+    whitespace-nowrap.
+  - Renk & Temalar: Varsayılan walnut teması ve 11 stüdyo teması + 10 malzeme
+    paleti + Ahenk eşleşme sistemi. Yalnızca ana aksiyon butonu Terracotta
+    #D94E28 (#F0724D koyuda); başarı zümrüt #388560, ödül/ipucu pirinç #C8A252,
+    uyarı kehribar #D98218.
+  - 3B Malzeme & Hareket Fiziği: 3B parçalar preserve-3d üzerinde çok katmanlı
+    kalınlık, tek parça mühürlü arka yüz ve ayrı sibling zemin gölgesi taşır
+    (preserve-3d üstünde filter kullanma). Ağır ve sönümlü fizik
+    (cubic-bezier(0.32, 0, 0.28, 1), lastik zıplama yok),
+    prefers-reduced-motion: reduce uyumu ve deterministik mulberry32 doku.
+  - Ses & Haptic: Sıfır ses dosyası; Web Audio DSP master zinciri (LP →
+    WaveShaper → Compressor → Reverb) ile 6 fiziksel profil, 3 ton ağırlığı, 3
+    aşamalı senkron etkileşim sesi (%0 → %28 → %83) ve sekme gizlenince
+    suspend().
+  - Sağlamlık & Ergonomi: rounded-xl/rounded-2xl köşeler; masaüstünde 12 sütunlu
+    split vitrin ve simetrik oyun düzeni, mobilde başparmak bölgesinde ≥44–46px
+    hedefler ve safe-area-inset desteği; ilk yüklemede anti-FOUC inline scripti
+    ve kök ErrorBoundary.
