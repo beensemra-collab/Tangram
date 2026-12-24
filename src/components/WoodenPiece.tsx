@@ -10,29 +10,18 @@ interface WoodenPieceProps {
   toneIdx: number;
   tone: DerivedPieceTone;
   vertices: readonly Point2D[];
-  /** Optional local untransformed vertices so pattern fills accurately and rotates with the piece. */
   localVertices?: readonly Point2D[];
-  /** World-space transform matching piece placement (applied around localVertices for texture). */
   grainTransform?: string;
-  /** Physical state controls extrusion thickness & shadow drop. */
   state?: 'seated' | 'rest' | 'selected' | 'dragging';
-  /** Keep flush (no extrusion/drop shadow) when seated in pocket even while selected. */
   flush?: boolean;
-  /** Incremented key when this piece just snapped/settled into place to trigger weighted drop animation. */
   settleKey?: number;
-  /** Weighted angular/flip inertia impulse played around exact SVG centroid. */
   impulse?: { kind: 'rot-cw' | 'rot-ccw' | 'flip'; key: number } | null;
-  /** 0..1 intensity from the top-left studio lamp based on piece position on board. */
   lampIntensity?: number;
-  /** Softly highlights puzzle completion while preserving unmistakable tile gaps & beveled borders. */
   unifiedPlaque?: boolean;
-  /** Optional visual scale around scaleCenter for compact side-tray resting previews. */
   visualScale?: number;
   scaleCenter?: Point2D;
   isOverlapping?: boolean;
-  /** Active outline highlight (e.g., brass rim when selected). */
   accentStroke?: string;
-  /** Base crisp inner joinery edge color. */
   baseOutline: string;
   interactive?: boolean;
   onPointerDown?: (e: React.PointerEvent<SVGPathElement>) => void;
@@ -40,13 +29,15 @@ interface WoodenPieceProps {
 
 interface SideWallQuad {
   d: string;
-  midLine: string;
+  lowerLip: string;
+  midGrain: string;
   fill: string;
+  lipFill: string;
 }
 
 /**
- * Exact 3D oblique backface-culled side walls connecting every visible polygon edge
- * down-right by (dx, dy), lit by a single top-left 45° workshop lamp.
+ * Tek sol-üst 45° atölye ışığı altında, gerçek end-grain kalınlık duvarları.
+ * Kağıt gibi düz görünmemesi için alt etek çizgisi ve orta lif hattı taşır.
  */
 function buildSideWalls(
   vertices: readonly Point2D[],
@@ -76,14 +67,15 @@ function buildSideWalls(
 
     const nx = (cw * ey) / len;
     const ny = (-cw * ex) / len;
-
     if (nx * dx + ny * dy <= 0.002) continue;
 
-    const shadeFactor = Math.max(0, Math.min(1, 0.5 + 0.36 * ny - 0.38 * nx));
+    // Sol-üst 45° ışık açısı: sağ/alt duvarlar belirgin koyu masif gölge alır
+    const shade = Math.max(0, Math.min(1, 0.52 + 0.34 * ny - 0.38 * nx));
     const fill =
-      shadeFactor < 0.48
-        ? blendHex(tone.edge, tone.fill, (0.48 - shadeFactor) * 0.42)
-        : blendHex(tone.edge, tone.stroke, (shadeFactor - 0.48) * 0.92);
+      shade < 0.45
+        ? blendHex(tone.edge, tone.fill, (0.45 - shade) * 0.38)
+        : blendHex(tone.edge, tone.stroke, (shade - 0.45) * 0.92);
+    const lipFill = blendHex(fill, '#080402', 0.34);
 
     const ax2 = a.x + dx;
     const ay2 = a.y + dy;
@@ -91,22 +83,14 @@ function buildSideWalls(
     const by2 = b.y + dy;
 
     const d = `M${a.x} ${a.y} L${b.x} ${b.y} L${bx2} ${by2} L${ax2} ${ay2} Z`;
-    const mx1 = a.x + dx * 0.5;
-    const my1 = a.y + dy * 0.5;
-    const mx2 = b.x + dx * 0.5;
-    const my2 = b.y + dy * 0.5;
-    const midLine = `M${mx1} ${my1} L${mx2} ${my2}`;
+    const lowerLip = `M${a.x + dx * 0.72} ${a.y + dy * 0.72} L${b.x + dx * 0.72} ${b.y + dy * 0.72} L${bx2} ${by2} L${ax2} ${ay2} Z`;
+    const midGrain = `M${a.x + dx * 0.38} ${a.y + dy * 0.38} L${b.x + dx * 0.38} ${b.y + dy * 0.38}`;
 
-    walls.push({ d, midLine, fill });
+    walls.push({ d, lowerLip, midGrain, fill, lipFill });
   }
   return walls;
 }
 
-/**
- * Pillowed, rounded-corner 3D ceramic / solid hardwood tile with a TRUE physical
- * uniform inset gap (`insetPolygon`) around every edge so neighboring tiles NEVER
- * overlap or hide one another's borders regardless of paint order.
- */
 export function WoodenPiece({
   id,
   clipId,
@@ -124,18 +108,23 @@ export function WoodenPiece({
   unifiedPlaque = false,
   visualScale = 1,
   scaleCenter,
-  isOverlapping = false,
+  // Sıfır ipucu ilkesi: isOverlapping bilerek görsel uyarı üretmek için kullanılmaz!
+  isOverlapping: _isOverlapping = false,
   accentStroke,
+  baseOutline,
   interactive = true,
   onPointerDown,
 }: WoodenPieceProps) {
-  const isSeatedFlush = (state === 'seated' || flush) && state !== 'dragging';
+  void _isOverlapping;
+  const isSeated = (state === 'seated' || flush) && state !== 'dragging';
   const isHighlighted = state === 'selected' || state === 'dragging';
 
-  // Pure visual gap: every piece is uniformly inset inside its mathematical cell
-  // creating a razor-clean dark recessed channel between EVERY adjacent piece!
-  const visualInset = isSeatedFlush ? 0.036 : 0.022;
-  const cornerRadius = isSeatedFlush ? 0.068 : 0.062;
+  // ALTIN ORAN DERZ BOŞLUĞU:
+  // Her kenar kendi hücresinden eşit içeri çekilir -> iki taş arasında ~0.076 koyu gölge kanalı,
+  // tahta kenarı ile taş arasında ~0.038 nefes alan marquetry çizgisi.
+  const visualInset = isSeated ? 0.038 : 0.032;
+  // Keskin Tangram karakterini bozmadan elde hafif zımparalanmış ahşap pahı
+  const cornerRadius = isSeated ? 0.034 : 0.032;
 
   const { fullPath, tilePath, insetVerts, localTilePath } = useMemo(() => {
     const iv = insetPolygon(vertices, visualInset);
@@ -148,45 +137,36 @@ export function WoodenPiece({
     };
   }, [vertices, localVertices, visualInset, cornerRadius]);
 
-  const shadowFilter = isSeatedFlush
+  // DOLGUN, AĞIR MASİF AHŞAP KALINLIĞI (kağıt hissi tamamen yok)
+  const extrudeY = isSeated
+    ? 0.072
+    : state === 'dragging'
+      ? 0.215
+      : state === 'selected'
+        ? 0.155
+        : 0.125;
+  const extrudeX = extrudeY * 0.31;
+
+  const sideWalls = useMemo(
+    () => buildSideWalls(insetVerts, extrudeX, extrudeY, tone),
+    [insetVerts, extrudeX, extrudeY, tone]
+  );
+
+  // Yalnızca gerçek fiziksel yükselmeye göre gölge (doğru/yanlış ipucu vermez)
+  const shadowFilter = isSeated
     ? `url(#${idPrefix}-shadow-seated)`
     : state === 'dragging' || state === 'selected'
       ? `url(#${idPrefix}-shadow-lift)`
       : `url(#${idPrefix}-shadow-rest)`;
-
-  // Subtle plump thickness outside pocket; tiny 0.024 cushion drop when seated inside pocket well
-  const extrudeY = isSeatedFlush
-    ? 0.018
-    : state === 'dragging'
-      ? 0.135
-      : state === 'selected'
-        ? 0.105
-        : 0.082;
-  const extrudeX = isSeatedFlush ? 0 : extrudeY * 0.28;
-
-  const sideWalls = useMemo(
-    () => (extrudeY > 0 ? buildSideWalls(insetVerts, extrudeX, extrudeY, tone) : []),
-    [insetVerts, extrudeX, extrudeY, tone]
-  );
 
   const scaleTransform =
     visualScale !== 1 && scaleCenter
       ? `translate(${scaleCenter.x} ${scaleCenter.y}) scale(${visualScale}) translate(${-scaleCenter.x} ${-scaleCenter.y})`
       : undefined;
 
-  const outerRimColor = isOverlapping
-    ? 'var(--overlap-stroke)'
-    : isHighlighted && accentStroke
-      ? accentStroke
-      : '#091120';
-
-  const outerRimWidth = isOverlapping
-    ? 0.044
-    : isHighlighted
-      ? 0.036
-      : isSeatedFlush
-        ? 0.022
-        : 0.024;
+  // Gerçek tema/malzeme uyumlu dış kontur (çizgi-film #091120 tamamen kaldırıldı)
+  const outerRimColor = isHighlighted && accentStroke ? accentStroke : baseOutline;
+  const outerRimWidth = isHighlighted ? 0.028 : isSeated ? 0.016 : 0.018;
 
   const impulseClass =
     impulse && state !== 'dragging'
@@ -196,21 +176,27 @@ export function WoodenPiece({
           ? 'animate-rot-ccw'
           : 'animate-flip-inertia'
       : undefined;
-  const clampedLamp = Math.max(0.12, Math.min(1, lampIntensity));
-  const sheenOpacity = unifiedPlaque ? 1 : 0.42 + clampedLamp * 0.58;
+
+  const clampedLamp = Math.max(0.15, Math.min(1, lampIntensity));
+  // Plastik parlama yerine yumuşak mat saten yağlı ahşap yansıması
+  const sheenOpacity = unifiedPlaque ? 0.58 : 0.28 + clampedLamp * 0.3;
 
   return (
     <g
       transform={scaleTransform}
       filter={shadowFilter}
-      className={isOverlapping ? 'animate-dead-pocket' : undefined}
       style={{
-        transition: state === 'dragging' ? 'none' : 'transform 220ms cubic-bezier(0.32, 0, 0.28, 1)',
+        transition:
+          state === 'dragging'
+            ? 'none'
+            : 'transform 250ms cubic-bezier(0.32, 0, 0.28, 1)',
       }}
     >
       <g
         key={impulse ? `imp-${impulse.key}` : settleKey ? `settle-${settleKey}` : 'steady'}
-        className={impulseClass ?? (settleKey && state !== 'dragging' ? 'animate-block-settle' : undefined)}
+        className={
+          impulseClass ?? (settleKey && state !== 'dragging' ? 'animate-block-settle' : undefined)
+        }
         style={
           impulseClass && scaleCenter
             ? { transformOrigin: `${scaleCenter.x}px ${scaleCenter.y}px` }
@@ -223,7 +209,7 @@ export function WoodenPiece({
           </clipPath>
         </defs>
 
-        {/* Invisible full-cell hit target so grabbing near beveled gaps feels effortless */}
+        {/* Tam hücre hit alanı: derz boşluğu kenarından yakalamak kolay */}
         {interactive && (
           <path
             data-piece-id={id}
@@ -234,35 +220,37 @@ export function WoodenPiece({
           />
         )}
 
-        {/* Layer 1: Exact 3D oblique base wall / glazed tile underside skirt */}
-        {sideWalls.length > 0 && (
-          <g pointerEvents="none">
-            {sideWalls.map((wall, idx) => (
-              <g key={idx}>
-                <path
-                  d={wall.d}
-                  fill={wall.fill}
-                  stroke={tone.stroke}
-                  strokeWidth={0.01}
-                  strokeLinejoin="round"
-                  shapeRendering="geometricPrecision"
-                />
-                {!isSeatedFlush && (
-                  <path
-                    d={wall.midLine}
-                    fill="none"
-                    stroke={tone.stroke}
-                    strokeOpacity={0.22}
-                    strokeWidth={0.008}
-                    shapeRendering="geometricPrecision"
-                  />
-                )}
-              </g>
-            ))}
-          </g>
-        )}
+        {/* Katman 1: Dolgun 3B masif ahşap yan duvar + alt temas eteği */}
+        <g pointerEvents="none">
+          {sideWalls.map((wall, idx) => (
+            <g key={idx}>
+              <path
+                d={wall.d}
+                fill={wall.fill}
+                stroke={tone.stroke}
+                strokeWidth={0.01}
+                strokeLinejoin="round"
+                shapeRendering="geometricPrecision"
+              />
+              <path
+                d={wall.lowerLip}
+                fill={wall.lipFill}
+                fillOpacity={0.78}
+                shapeRendering="geometricPrecision"
+              />
+              <path
+                d={wall.midGrain}
+                fill="none"
+                stroke={tone.highlight}
+                strokeOpacity={0.14}
+                strokeWidth={0.008}
+                shapeRendering="geometricPrecision"
+              />
+            </g>
+          ))}
+        </g>
 
-        {/* Layer 2: Pillowed glazed/oiled rounded tile body */}
+        {/* Katman 2: Ana masif blok yüzeyi */}
         <path
           data-piece-id={interactive ? id : undefined}
           d={tilePath}
@@ -272,7 +260,7 @@ export function WoodenPiece({
           shapeRendering="geometricPrecision"
         />
 
-        {/* Layer 3: Clipped tile decoration (İznik lale/çiçek, wood grain, marble, etc.) */}
+        {/* Katman 3: Deterministik ahşap damarı + ince mat saten pah */}
         <g clipPath={`url(#${clipId})`} pointerEvents="none">
           {localTilePath && grainTransform ? (
             <g transform={grainTransform}>
@@ -290,7 +278,7 @@ export function WoodenPiece({
             />
           )}
 
-          {/* Soft pillowed glaze top-left dome sheen */}
+          {/* Kontrollü yağlı ahşap / taş ışığı */}
           <path
             d={tilePath}
             fill={`url(#${idPrefix}-varnish-sheen)`}
@@ -298,50 +286,49 @@ export function WoodenPiece({
             shapeRendering="geometricPrecision"
           />
 
-          {/* True INNER rounded 3D pillow bevel (clipped 100% INSIDE the tile edge!) */}
+          {/* İnce kırpılmış iç pah: sol-üst 45° ışık yakalar, plastik reçine hissi vermez */}
           <path
             d={tilePath}
             fill="none"
             stroke={`url(#${idPrefix}-bevel-grad-${toneIdx})`}
-            strokeWidth={0.11}
+            strokeWidth={0.044}
+            strokeOpacity={0.68}
             strokeLinejoin="round"
             shapeRendering="geometricPrecision"
           />
-
-          {/* Crisp specular inner edge lip catching top-left light */}
           <path
             d={tilePath}
             fill="none"
-            stroke={`url(#${idPrefix}-bevel-grad-${toneIdx})`}
-            strokeWidth={0.045}
-            strokeOpacity={0.92}
+            stroke={tone.highlight}
+            strokeWidth={0.016}
+            strokeOpacity={0.42}
             strokeLinejoin="round"
             shapeRendering="geometricPrecision"
           />
         </g>
 
-        {/* Selection dark backing ring keeps pale tiles (Akçaağaç / İznik Krem) razor-sharp */}
-        {isHighlighted && !isOverlapping && (
+        {/* Seçili taşta ince nefes alan odak halkası (asla hata/doğru ipucu vermez) */}
+        {isHighlighted && (
           <path
             d={tilePath}
             fill="none"
-            stroke="#060D1A"
-            strokeWidth={0.062}
+            stroke={accentStroke ?? tone.highlight}
+            strokeWidth={0.032}
+            strokeOpacity={0.88}
             strokeLinejoin="round"
-            strokeOpacity={0.78}
             pointerEvents="none"
             shapeRendering="geometricPrecision"
           />
         )}
 
-        {/* Layer 4: Crisp outer tile rim seated cleanly inside its dark recessed channel */}
+        {/* Katman 4: Marquetry dış kenar konturu */}
         <path
           d={tilePath}
           fill="none"
           stroke={outerRimColor}
           strokeWidth={outerRimWidth}
           strokeLinejoin="round"
-          strokeOpacity={isHighlighted || isOverlapping ? 1 : 0.72}
+          strokeOpacity={isHighlighted ? 0.95 : 0.78}
           pointerEvents="none"
           shapeRendering="geometricPrecision"
         />

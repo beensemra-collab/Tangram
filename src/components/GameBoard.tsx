@@ -37,7 +37,6 @@ import { PuzzleDef } from '../game/puzzlesT';
 import {
   CoverageReport,
   evaluateCoverage,
-  getOverlappingPieceIds,
   getPlacementPolygonNum,
 } from '../game/coverage';
 import { computeSoftSnap } from '../game/snap';
@@ -68,6 +67,7 @@ import { StudioChassis } from './StudioChassis';
 import { StudioBar } from './StudioBar';
 import { WoodDefs } from './WoodDefs';
 import { WoodenPiece } from './WoodenPiece';
+import { PieceShelf } from './PieceShelf';
 import { VictoryModal } from './VictoryModal';
 
 interface GameBoardProps {
@@ -99,11 +99,26 @@ interface SnapFeedback {
 interface BoardLayout {
   placements: PiecePlacement[];
   viewBox: { minX: number; minY: number; width: number; height: number };
-  mode: 'wings' | 'bottom';
+  mode: 'shelves' | 'bottom';
   trayScale: number;
-  leftDividerX?: number;
-  rightDividerX?: number;
   bottomDividerY?: number;
+}
+
+interface HistorySnapshot {
+  placements: PiecePlacement[];
+  trayIds: string[];
+}
+
+interface ShelfDragState {
+  pieceId: string;
+  pointerId: number;
+  startClientX: number;
+  startClientY: number;
+  clientX: number;
+  clientY: number;
+  moved: boolean;
+  rotation: number;
+  flipped: boolean;
 }
 
 const VICTORY_SPARKS = [
@@ -169,111 +184,41 @@ function orientPieceCompactForWing(piece: PieceDef) {
   return { piece, rot: chosen.rot, bb: chosen.bb };
 }
 
-function isPieceInTray(
-  p: PiecePlacement,
-  layout: BoardLayout,
-  pieceMap: Readonly<Record<string, PieceDef>>
-): boolean {
-  if (
-    layout.mode !== 'wings' ||
-    layout.leftDividerX === undefined ||
-    layout.rightDividerX === undefined
-  ) {
-    return false;
-  }
-  const c = getWorldCentroid(p, pieceMap);
-  return c.x < layout.leftDividerX || c.x > layout.rightDividerX;
-}
-
 /**
- * Wide landscape layout: renders resting pieces compactly in left/right wings so the
- * central target silhouette pocket expands to fill almost the entire cavity height.
- * When grabbed/dragged into the center workbench, pieces expand immediately to true 1:1.
+ * Wide landscape layout: the carved walnut board focuses 100% on the spacious
+ * target silhouette pocket while pieces rest outside in clean left/right studio shelves.
  */
-function createWideWingLayout(puzzle: PuzzleDef, pieces: readonly PieceDef[]): BoardLayout {
-  const oriented = pieces.map((p) => orientPieceCompactForWing(p));
-  const splitIdx = Math.ceil(oriented.length / 2);
-  const leftGroup = oriented.slice(0, splitIdx);
-  const rightGroup = oriented.slice(splitIdx);
-
+function createCenteredBoardLayout(puzzle: PuzzleDef, pieces: readonly PieceDef[]): BoardLayout {
   const silBB = puzzle.bbox;
-  const silCenterY = (silBB.minY + silBB.maxY) / 2;
-  const rawGapY = 0.34;
-  const maxTrayScale = 0.52;
+  const padX = Math.max(0.55, silBB.width * 0.14);
+  const padY = Math.max(0.5, silBB.height * 0.18);
 
-  const leftRawW = Math.max(...leftGroup.map((o) => o.bb.width), 1.4);
-  const rightRawW = Math.max(...rightGroup.map((o) => o.bb.width), 1.4);
-  const leftRawH =
-    leftGroup.reduce((s, o) => s + o.bb.height, 0) + Math.max(0, leftGroup.length - 1) * rawGapY;
-  const rightRawH =
-    rightGroup.reduce((s, o) => s + o.bb.height, 0) + Math.max(0, rightGroup.length - 1) * rawGapY;
-  const maxRawH = Math.max(leftRawH, rightRawH);
+  const cx = (silBB.minX + silBB.maxX) / 2;
+  const cy = (silBB.minY + silBB.maxY) / 2;
 
-  // Adaptive tray scale keeps wing stacks comfortably inside the silhouette's vertical band
-  const fitScaleH = maxRawH > 0 ? (silBB.height * 0.94) / maxRawH : maxTrayScale;
-  const trayScale = Math.max(0.3, Math.min(maxTrayScale, fitScaleH));
-
-  const leftScaledW = leftRawW * trayScale;
-  const rightScaledW = rightRawW * trayScale;
-  const scaledGapY = rawGapY * trayScale;
-
-  const divGap = Math.max(0.24, silBB.width * 0.085);
-  const trayPad = 0.24;
-  const outerPad = 0.2;
-  const padY = 0.2;
-
-  const leftDividerX = silBB.minX - divGap;
-  const rightDividerX = silBB.maxX + divGap;
-
-  const leftCenterX = leftDividerX - trayPad - leftScaledW / 2;
-  const rightCenterX = rightDividerX + trayPad + rightScaledW / 2;
-
-  const placements: PiecePlacement[] = [];
-
-  const placeColumn = (group: typeof oriented, centerX: number) => {
-    const totalScaledH =
-      group.reduce((s, o) => s + o.bb.height * trayScale, 0) +
-      Math.max(0, group.length - 1) * scaledGapY;
-    let curY = silCenterY - totalScaledH / 2;
-    for (const info of group) {
-      const sh = info.bb.height * trayScale;
-      const cy = curY + sh / 2;
-      const poly = transformPolygonNum(info.piece.vertices, 0, 0, info.rot, false);
-      const localC = getLocalCentroid(poly);
-      const bcx = (info.bb.minX + info.bb.maxX) / 2;
-      const bcy = (info.bb.minY + info.bb.maxY) / 2;
-      // Place placement so centroid sits cleanly at slot center (visual scale pivots around centroid!)
-      placements.push({
-        pieceId: info.piece.id,
-        rotation: info.rot,
-        flipped: false,
-        x: centerX - (bcx + (localC.x - bcx) * trayScale),
-        y: cy - (bcy + (localC.y - bcy) * trayScale),
-      });
-      curY += sh + scaledGapY;
-    }
-  };
-
-  placeColumn(leftGroup, leftCenterX);
-  placeColumn(rightGroup, rightCenterX);
-
-  const minX = leftCenterX - leftScaledW / 2 - outerPad;
-  const maxX = rightCenterX + rightScaledW / 2 + outerPad;
-  const minY = silBB.minY - padY;
-  const maxY = silBB.maxY + padY;
+  const placements: PiecePlacement[] = pieces.map((piece) => {
+    const info = orientPieceForTray(piece, 1.35);
+    const poly = transformPolygonNum(info.piece.vertices, 0, 0, info.rot, false);
+    const localC = getLocalCentroid(poly);
+    return {
+      pieceId: piece.id,
+      rotation: info.rot,
+      flipped: false,
+      x: cx - localC.x,
+      y: cy - localC.y,
+    };
+  });
 
   return {
     placements,
     viewBox: {
-      minX,
-      minY,
-      width: maxX - minX,
-      height: maxY - minY,
+      minX: silBB.minX - padX,
+      minY: silBB.minY - padY,
+      width: silBB.width + padX * 2,
+      height: silBB.height + padY * 2,
     },
-    mode: 'wings',
-    trayScale,
-    leftDividerX,
-    rightDividerX,
+    mode: 'shelves',
+    trayScale: 1,
   };
 }
 
@@ -408,14 +353,36 @@ export function GameBoard({
   const darkCavity = isDarkColor(studioTheme.cavityBg);
 
   const initialLayout = useMemo(
-    () => (isWide ? createWideWingLayout(puzzle, pieces) : createBottomTrayLayout(puzzle, pieces)),
+    () => (isWide ? createCenteredBoardLayout(puzzle, pieces) : createBottomTrayLayout(puzzle, pieces)),
     [isWide, puzzle, pieces]
   );
 
+  const maxPieceSpan = useMemo(() => {
+    let span = 1.4;
+    for (const p of pieces) {
+      const bb = getBoundingBox(p.vertices);
+      span = Math.max(span, bb.width, bb.height);
+    }
+    return span;
+  }, [pieces]);
+
+  const leftShelfPieces = useMemo(
+    () => pieces.slice(0, Math.ceil(pieces.length / 2)),
+    [pieces]
+  );
+  const rightShelfPieces = useMemo(
+    () => pieces.slice(Math.ceil(pieces.length / 2)),
+    [pieces]
+  );
+
   const [placements, setPlacements] = useState<PiecePlacement[]>(initialLayout.placements);
+  const [trayIds, setTrayIds] = useState<Set<string>>(() =>
+    initialLayout.mode === 'shelves' ? new Set(pieces.map((p) => p.id)) : new Set()
+  );
+  const [shelfDrag, setShelfDrag] = useState<ShelfDragState | null>(null);
   const [order, setOrder] = useState<string[]>(() => pieces.map((p) => p.id));
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [history, setHistory] = useState<PiecePlacement[][]>([]);
+  const [history, setHistory] = useState<HistorySnapshot[]>([]);
   const [hintsUsed, setHintsUsed] = useState(0);
   const [revealedHintIds, setRevealedHintIds] = useState<string[]>([]);
   const [draggingId, setDraggingId] = useState<string | null>(null);
@@ -440,7 +407,7 @@ export function GameBoard({
   const [coverage, setCoverage] = useState<CoverageReport>(() =>
     evaluateCoverage(
       puzzle.silhouette,
-      initialLayout.placements.filter((p) => !isPieceInTray(p, initialLayout, pieceMap)),
+      initialLayout.mode === 'shelves' ? [] : initialLayout.placements,
       96,
       pieceMap
     )
@@ -454,24 +421,23 @@ export function GameBoard({
     startPieceX: number;
     startPieceY: number;
     moved: boolean;
-    preDragSnapshot: PiecePlacement[];
+    preDragSnapshot: HistorySnapshot;
   } | null>(null);
 
+  const shelfDragRef = useRef<ShelfDragState | null>(null);
   const lastTapRef = useRef<{ pieceId: string; time: number } | null>(null);
   const lastWheelRef = useRef<number>(0);
   const victoryTimerRef = useRef<number | null>(null);
   const prevPuzzleIdRef = useRef<string>(puzzle.id);
-  const prevLayoutModeRef = useRef<'wings' | 'bottom'>(initialLayout.mode);
+  const prevLayoutModeRef = useRef<'shelves' | 'bottom'>(initialLayout.mode);
   const hasInteractedRef = useRef<boolean>(false);
 
   const activePlacements = useMemo(
-    () => placements.filter((p) => !isPieceInTray(p, initialLayout, pieceMap)),
-    [placements, initialLayout, pieceMap]
-  );
-
-  const overlappingIds = useMemo(
-    () => getOverlappingPieceIds(activePlacements, pieceMap),
-    [activePlacements, pieceMap]
+    () =>
+      initialLayout.mode === 'shelves'
+        ? placements.filter((p) => !trayIds.has(p.pieceId))
+        : placements,
+    [placements, initialLayout.mode, trayIds]
   );
 
   const viewBox = initialLayout.viewBox;
@@ -488,7 +454,12 @@ export function GameBoard({
         victoryTimerRef.current = null;
       }
       hasInteractedRef.current = false;
+      const nextTray =
+        initialLayout.mode === 'shelves' ? new Set(pieces.map((p) => p.id)) : new Set<string>();
       setPlacements(initialLayout.placements);
+      setTrayIds(nextTray);
+      setShelfDrag(null);
+      shelfDragRef.current = null;
       setOrder(pieces.map((p) => p.id));
       setSelectedId(null);
       setHistory([]);
@@ -506,40 +477,56 @@ export function GameBoard({
       setCoverage(
         evaluateCoverage(
           puzzle.silhouette,
-          initialLayout.placements.filter((p) => !isPieceInTray(p, initialLayout, pieceMap)),
+          initialLayout.mode === 'shelves' ? [] : initialLayout.placements,
           96,
           pieceMap
         )
       );
     } else if (!hasInteractedRef.current) {
-      // Viewport resized before player moved anything: smoothly rearrange pieces into new wing/bottom layout
+      const nextTray =
+        initialLayout.mode === 'shelves' ? new Set(pieces.map((p) => p.id)) : new Set<string>();
       setPlacements(initialLayout.placements);
+      setTrayIds(nextTray);
       setCoverage(
         evaluateCoverage(
           puzzle.silhouette,
-          initialLayout.placements.filter((p) => !isPieceInTray(p, initialLayout, pieceMap)),
+          initialLayout.mode === 'shelves' ? [] : initialLayout.placements,
           96,
           pieceMap
         )
       );
     } else if (modeChanged) {
-      // Preserve pieces already inside the centered target, relocate any off-screen wing/tray pieces
-      const vb = initialLayout.viewBox;
-      const pad = 0.45;
-      setPlacements((prev) =>
-        prev.map((p) => {
-          const c = getWorldCentroid(p, pieceMap);
-          const outOfBounds =
-            c.x < vb.minX + pad ||
-            c.x > vb.minX + vb.width - pad ||
-            c.y < vb.minY + pad ||
-            c.y > vb.minY + vb.height - pad;
-          if (!outOfBounds) return p;
-          const fallback = initialLayout.placements.find((f) => f.pieceId === p.pieceId);
-          return fallback ? { ...fallback } : p;
-        })
-      );
+      if (initialLayout.mode === 'shelves') {
+        // Switching from mobile bottom tray to wide desktop: keep pieces inside pocket on board, move rest to shelves
+        const nextTray = new Set<string>();
+        setPlacements((prev) =>
+          prev.map((p) => {
+            const c = getWorldCentroid(p, pieceMap);
+            const nearPocket =
+              c.x >= puzzle.bbox.minX - 0.65 &&
+              c.x <= puzzle.bbox.maxX + 0.65 &&
+              c.y >= puzzle.bbox.minY - 0.65 &&
+              c.y <= puzzle.bbox.maxY + 0.65;
+            if (!nearPocket) {
+              nextTray.add(p.pieceId);
+            }
+            return p;
+          })
+        );
+        setTrayIds(nextTray);
+      } else {
+        // Switching from desktop shelves to mobile bottom tray: relocate shelf pieces neatly into bottom tray
+        setPlacements((prev) =>
+          prev.map((p) => {
+            if (!trayIds.has(p.pieceId)) return p;
+            const fallback = initialLayout.placements.find((f) => f.pieceId === p.pieceId);
+            return fallback ? { ...fallback } : p;
+          })
+        );
+        setTrayIds(new Set());
+      }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [puzzle, pieces, pieceMap, initialLayout]);
 
   useEffect(() => {
@@ -553,8 +540,11 @@ export function GameBoard({
   const potentialStars = computeStarsForHints(hintsUsed);
 
   const checkSolution = useCallback(
-    (nextPlacements: PiecePlacement[]) => {
-      const inPlay = nextPlacements.filter((p) => !isPieceInTray(p, initialLayout, pieceMap));
+    (nextPlacements: PiecePlacement[], nextTrayIds: ReadonlySet<string> = trayIds) => {
+      const inPlay =
+        initialLayout.mode === 'shelves'
+          ? nextPlacements.filter((p) => !nextTrayIds.has(p.pieceId))
+          : nextPlacements;
       const report = evaluateCoverage(puzzle.silhouette, inPlay, 112, pieceMap);
       setCoverage(report);
       if (report.solved && !solvedReported) {
@@ -571,7 +561,7 @@ export function GameBoard({
         }, 680);
       }
     },
-    [puzzle, pieceMap, initialLayout, solvedReported, hintsUsed, soundEnabled, onSolved]
+    [puzzle, pieceMap, initialLayout.mode, trayIds, solvedReported, hintsUsed, soundEnabled, onSolved]
   );
 
   const clientToSvg = useCallback((clientX: number, clientY: number): Point2D | null => {
@@ -599,7 +589,10 @@ export function GameBoard({
       hasInteractedRef.current = true;
       setSelectedId(targetId);
       bringToFront(targetId);
-      setHistory((h) => [...h.slice(-29), clonePlacements(placements)]);
+      setHistory((h) => [
+        ...h.slice(-29),
+        { placements: clonePlacements(placements), trayIds: Array.from(trayIds) },
+      ]);
       const next = placements.map((p) =>
         p.pieceId === targetId
           ? transformKeepingCentroid(p, p.rotation + deltaDeg, p.flipped, pieceMap)
@@ -614,9 +607,21 @@ export function GameBoard({
       });
       playRotateSound(soundEnabled, getPieceWeight(targetId));
       triggerHaptic('rotate');
-      checkSolution(next);
+      if (!trayIds.has(targetId) || initialLayout.mode !== 'shelves') {
+        checkSolution(next, trayIds);
+      }
     },
-    [victoryOpen, bringToFront, placements, pieceMap, soundEnabled, getPieceWeight, checkSolution]
+    [
+      victoryOpen,
+      bringToFront,
+      placements,
+      trayIds,
+      initialLayout.mode,
+      pieceMap,
+      soundEnabled,
+      getPieceWeight,
+      checkSolution,
+    ]
   );
 
   const rotateSelected = useCallback(
@@ -704,9 +709,257 @@ export function GameBoard({
       startPieceX: current.x,
       startPieceY: current.y,
       moved: false,
-      preDragSnapshot: clonePlacements(placements),
+      preDragSnapshot: { placements: clonePlacements(placements), trayIds: Array.from(trayIds) },
     };
   };
+
+  // Cross-boundary drag from external desktop piece shelves into the carved board
+  const latestRef = useRef({
+    placements,
+    trayIds,
+    puzzle,
+    pieceMap,
+    viewBox,
+    revealedHintIds,
+    soundEnabled,
+    getPieceWeight,
+    checkSolution,
+    rotatePieceById,
+    clientToSvg,
+  });
+  latestRef.current = {
+    placements,
+    trayIds,
+    puzzle,
+    pieceMap,
+    viewBox,
+    revealedHintIds,
+    soundEnabled,
+    getPieceWeight,
+    checkSolution,
+    rotatePieceById,
+    clientToSvg,
+  };
+
+  const handleShelfSlotPointerDown = useCallback(
+    (pieceId: string, e: React.PointerEvent<HTMLButtonElement>) => {
+      if (victoryOpen) return;
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      const cur = placements.find((p) => p.pieceId === pieceId);
+      if (!cur) return;
+
+      hasInteractedRef.current = true;
+      setSelectedId(pieceId);
+      bringToFront(pieceId);
+      playWoodPickup(soundEnabled, getPieceWeight(pieceId));
+      triggerHaptic('pickup');
+
+      const dragState: ShelfDragState = {
+        pieceId,
+        pointerId: e.pointerId,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        clientX: e.clientX,
+        clientY: e.clientY,
+        moved: false,
+        rotation: cur.rotation,
+        flipped: cur.flipped,
+      };
+      shelfDragRef.current = dragState;
+      setShelfDrag(dragState);
+
+      const onWindowMove = (ev: PointerEvent) => {
+        const sd = shelfDragRef.current;
+        if (!sd || sd.pointerId !== ev.pointerId) return;
+        const dist = Math.hypot(ev.clientX - sd.startClientX, ev.clientY - sd.startClientY);
+        const moved = sd.moved || dist > 5;
+        const nextSd: ShelfDragState = {
+          ...sd,
+          clientX: ev.clientX,
+          clientY: ev.clientY,
+          moved,
+        };
+        shelfDragRef.current = nextSd;
+        setShelfDrag(nextSd);
+
+        if (moved) {
+          const st = latestRef.current;
+          const svgEl = svgRef.current;
+          if (!svgEl) {
+            setSnapPreview(null);
+            return;
+          }
+          const rect = svgEl.getBoundingClientRect();
+          const inside =
+            ev.clientX >= rect.left - 12 &&
+            ev.clientX <= rect.right + 12 &&
+            ev.clientY >= rect.top - 12 &&
+            ev.clientY <= rect.bottom + 12;
+          if (!inside) {
+            setSnapPreview(null);
+            return;
+          }
+          const pt = st.clientToSvg(ev.clientX, ev.clientY);
+          if (!pt) {
+            setSnapPreview(null);
+            return;
+          }
+          const pc = st.pieceMap[sd.pieceId];
+          if (!pc) return;
+          const localPoly = transformPolygonNum(pc.vertices, 0, 0, sd.rotation, sd.flipped);
+          const localC = getLocalCentroid(localPoly);
+          const tentative: PiecePlacement = {
+            pieceId: sd.pieceId,
+            rotation: sd.rotation,
+            flipped: sd.flipped,
+            x: pt.x - localC.x,
+            y: pt.y - localC.y,
+          };
+          const others = st.placements.filter(
+            (p) => p.pieceId !== sd.pieceId && !st.trayIds.has(p.pieceId)
+          );
+          const preview = computeSoftSnap(
+            tentative,
+            st.puzzle.silhouette,
+            others,
+            0.34,
+            0.22,
+            st.pieceMap
+          );
+          if (preview.snapped && preview.snapPoint) {
+            setSnapPreview({
+              poly: getPlacementPolygonNum({ ...tentative, x: preview.x, y: preview.y }, st.pieceMap),
+              snapPoint: preview.snapPoint,
+              snapKind: preview.snapKind ?? 'edge',
+            });
+          } else {
+            setSnapPreview(null);
+          }
+        }
+      };
+
+      const onWindowUp = (ev: PointerEvent) => {
+        const sd = shelfDragRef.current;
+        if (!sd || sd.pointerId !== ev.pointerId) return;
+        window.removeEventListener('pointermove', onWindowMove);
+        window.removeEventListener('pointerup', onWindowUp);
+        window.removeEventListener('pointercancel', onWindowUp);
+        shelfDragRef.current = null;
+        setShelfDrag(null);
+        setSnapPreview(null);
+
+        const st = latestRef.current;
+        if (!sd.moved) {
+          const now = Date.now();
+          const prevTap = lastTapRef.current;
+          if (prevTap && prevTap.pieceId === sd.pieceId && now - prevTap.time < 320) {
+            lastTapRef.current = null;
+            st.rotatePieceById(sd.pieceId, 45);
+            setStatusMessage(`${sd.pieceId} +45° döndürüldü.`);
+          } else {
+            lastTapRef.current = { pieceId: sd.pieceId, time: now };
+          }
+          return;
+        }
+
+        lastTapRef.current = null;
+        const svgEl = svgRef.current;
+        if (!svgEl) return;
+        const rect = svgEl.getBoundingClientRect();
+        const inside =
+          ev.clientX >= rect.left - 18 &&
+          ev.clientX <= rect.right + 18 &&
+          ev.clientY >= rect.top - 18 &&
+          ev.clientY <= rect.bottom + 18;
+        if (!inside) return;
+
+        const pt = st.clientToSvg(ev.clientX, ev.clientY);
+        const pc = st.pieceMap[sd.pieceId];
+        if (!pt || !pc) return;
+
+        const localPoly = transformPolygonNum(pc.vertices, 0, 0, sd.rotation, sd.flipped);
+        const localC = getLocalCentroid(localPoly);
+        const rawPlacement: PiecePlacement = {
+          pieceId: sd.pieceId,
+          rotation: sd.rotation,
+          flipped: sd.flipped,
+          x: pt.x - localC.x,
+          y: pt.y - localC.y,
+        };
+        const vb = st.viewBox;
+        const clampDx =
+          pt.x < vb.minX + 0.35
+            ? vb.minX + 0.35 - pt.x
+            : pt.x > vb.minX + vb.width - 0.35
+              ? vb.minX + vb.width - 0.35 - pt.x
+              : 0;
+        const clampDy =
+          pt.y < vb.minY + 0.35
+            ? vb.minY + 0.35 - pt.y
+            : pt.y > vb.minY + vb.height - 0.35
+              ? vb.minY + vb.height - 0.35 - pt.y
+              : 0;
+        const placed: PiecePlacement = {
+          ...rawPlacement,
+          x: rawPlacement.x + clampDx,
+          y: rawPlacement.y + clampDy,
+        };
+
+        const others = st.placements.filter(
+          (p) => p.pieceId !== sd.pieceId && !st.trayIds.has(p.pieceId)
+        );
+        const snap = computeSoftSnap(
+          placed,
+          st.puzzle.silhouette,
+          others,
+          0.34,
+          0.22,
+          st.pieceMap
+        );
+
+        const nextTray = new Set(st.trayIds);
+        nextTray.delete(sd.pieceId);
+        const nextPlacements = st.placements.map((p) =>
+          p.pieceId === sd.pieceId ? { ...placed, x: snap.x, y: snap.y } : p
+        );
+
+        setHistory((h) => [
+          ...h.slice(-29),
+          { placements: clonePlacements(st.placements), trayIds: Array.from(st.trayIds) },
+        ]);
+        setTrayIds(nextTray);
+        setPlacements(nextPlacements);
+
+        const ts = Date.now();
+        const placedPiece = { ...placed, x: snap.x, y: snap.y };
+        const ringPt = snap.snapped && snap.snapPoint ? snap.snapPoint : getWorldCentroid(placedPiece, st.pieceMap);
+        playWoodSnap(st.soundEnabled, st.getPieceWeight(sd.pieceId));
+        triggerHaptic('place');
+        setSnapFeedback({ x: ringPt.x, y: ringPt.y, key: ts });
+        setSettleEvent({ pieceId: sd.pieceId, key: ts });
+
+        const hintSol = st.puzzle.solution.find((s) => s.pieceId === sd.pieceId);
+        if (hintSol && st.revealedHintIds.includes(sd.pieceId)) {
+          const placedNow = nextPlacements.find((p) => p.pieceId === sd.pieceId)!;
+          const c1 = getWorldCentroid(placedNow, st.pieceMap);
+          const c2 = getWorldCentroid(hintSol, st.pieceMap);
+          if (Math.hypot(c1.x - c2.x, c1.y - c2.y) < 0.25) {
+            setRevealedHintIds((ids) => ids.filter((id) => id !== sd.pieceId));
+          }
+        }
+
+        st.checkSolution(nextPlacements, nextTray);
+      };
+
+      window.addEventListener('pointermove', onWindowMove);
+      window.addEventListener('pointerup', onWindowUp);
+      window.addEventListener('pointercancel', onWindowUp);
+    },
+    [victoryOpen, placements, bringToFront, soundEnabled, getPieceWeight]
+  );
 
   const handleSvgPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
     const drag = dragRef.current;
@@ -750,27 +1003,24 @@ export function GameBoard({
       prev.map((p) => (p.pieceId === drag.pieceId ? clamped : p))
     );
 
-    // Pure visual magnetic preview: shows exact flush landing outline before releasing
-    if (isPieceInTray(clamped, initialLayout, pieceMap)) {
-      setSnapPreview(null);
-    } else {
-      const others = placements.filter(
-        (p) => p.pieceId !== drag.pieceId && !isPieceInTray(p, initialLayout, pieceMap)
+    const others = placements.filter(
+      (p) =>
+        p.pieceId !== drag.pieceId &&
+        (initialLayout.mode !== 'shelves' || !trayIds.has(p.pieceId))
+    );
+    const preview = computeSoftSnap(clamped, puzzle.silhouette, others, 0.34, 0.22, pieceMap);
+    if (preview.snapped && preview.snapPoint) {
+      const landedPoly = getPlacementPolygonNum(
+        { ...clamped, x: preview.x, y: preview.y },
+        pieceMap
       );
-      const preview = computeSoftSnap(clamped, puzzle.silhouette, others, 0.34, 0.22, pieceMap);
-      if (preview.snapped && preview.snapPoint) {
-        const landedPoly = getPlacementPolygonNum(
-          { ...clamped, x: preview.x, y: preview.y },
-          pieceMap
-        );
-        setSnapPreview({
-          poly: landedPoly,
-          snapPoint: preview.snapPoint,
-          snapKind: preview.snapKind ?? 'edge',
-        });
-      } else {
-        setSnapPreview(null);
-      }
+      setSnapPreview({
+        poly: landedPoly,
+        snapPoint: preview.snapPoint,
+        snapKind: preview.snapKind ?? 'edge',
+      });
+    } else {
+      setSnapPreview(null);
     }
   };
 
@@ -803,14 +1053,34 @@ export function GameBoard({
       lastTapRef.current = null;
       const moving = placements.find((p) => p.pieceId === drag.pieceId);
       if (!moving) return;
-      const movingInTray = isPieceInTray(moving, initialLayout, pieceMap);
+
+      // On desktop shelves mode, releasing well outside the board well returns the piece cleanly to its shelf
+      if (initialLayout.mode === 'shelves' && svgRef.current) {
+        const rect = svgRef.current.getBoundingClientRect();
+        const releasedOutside =
+          e.clientX < rect.left - 24 ||
+          e.clientX > rect.right + 24 ||
+          e.clientY < rect.top - 24 ||
+          e.clientY > rect.bottom + 24;
+        if (releasedOutside) {
+          const nextTray = new Set(trayIds);
+          nextTray.add(drag.pieceId);
+          setHistory((h) => [...h.slice(-29), drag.preDragSnapshot]);
+          setTrayIds(nextTray);
+          playWoodDrop(soundEnabled, getPieceWeight(drag.pieceId));
+          setStatusMessage(`${drag.pieceId} rafa geri kondu.`);
+          checkSolution(placements, nextTray);
+          return;
+        }
+      }
+
       const others = placements.filter(
-        (p) => p.pieceId !== drag.pieceId && !isPieceInTray(p, initialLayout, pieceMap)
+        (p) =>
+          p.pieceId !== drag.pieceId &&
+          (initialLayout.mode !== 'shelves' || !trayIds.has(p.pieceId))
       );
 
-      const snap = movingInTray
-        ? { x: moving.x, y: moving.y, snapped: false as const }
-        : computeSoftSnap(moving, puzzle.silhouette, others, 0.34, 0.22, pieceMap);
+      const snap = computeSoftSnap(moving, puzzle.silhouette, others, 0.34, 0.22, pieceMap);
       const nextPlacements = placements.map((p) =>
         p.pieceId === drag.pieceId ? { ...p, x: snap.x, y: snap.y } : p
       );
@@ -818,24 +1088,13 @@ export function GameBoard({
       setHistory((h) => [...h.slice(-29), drag.preDragSnapshot]);
       setPlacements(nextPlacements);
 
-      const nextInPlay = nextPlacements.filter((p) => !isPieceInTray(p, initialLayout, pieceMap));
-      const hasOverlapNow = getOverlappingPieceIds(nextInPlay, pieceMap).size > 0;
-      if (hasOverlapNow) {
-        setStatusMessage(null);
-        triggerHaptic('invalid');
-        playWoodDrop(soundEnabled, getPieceWeight(drag.pieceId));
-      } else if (snap.snapped && snap.snapPoint) {
-        const ts = Date.now();
-        playWoodSnap(soundEnabled, getPieceWeight(drag.pieceId));
-        triggerHaptic('place');
-        setSnapFeedback({ x: snap.snapPoint.x, y: snap.snapPoint.y, key: ts });
-        setSettleEvent({ pieceId: drag.pieceId, key: ts });
-      } else {
-        if (!movingInTray) {
-          setSettleEvent({ pieceId: drag.pieceId, key: Date.now() });
-        }
-        playWoodDrop(soundEnabled, getPieceWeight(drag.pieceId));
-      }
+      const ts = Date.now();
+      const landedPiece = { ...moving, x: snap.x, y: snap.y };
+      const ringPt = snap.snapped && snap.snapPoint ? snap.snapPoint : getWorldCentroid(landedPiece, pieceMap);
+      playWoodSnap(soundEnabled, getPieceWeight(drag.pieceId));
+      triggerHaptic('place');
+      setSnapFeedback({ x: ringPt.x, y: ringPt.y, key: ts });
+      setSettleEvent({ pieceId: drag.pieceId, key: ts });
 
       const hintSol = puzzle.solution.find((s) => s.pieceId === drag.pieceId);
       if (hintSol && revealedHintIds.includes(drag.pieceId)) {
@@ -847,9 +1106,20 @@ export function GameBoard({
         }
       }
 
-      checkSolution(nextPlacements);
+      checkSolution(nextPlacements, trayIds);
     },
-    [placements, initialLayout, puzzle, pieceMap, revealedHintIds, soundEnabled, getPieceWeight, rotatePieceById, checkSolution]
+    [
+      placements,
+      trayIds,
+      initialLayout.mode,
+      puzzle,
+      pieceMap,
+      revealedHintIds,
+      soundEnabled,
+      getPieceWeight,
+      rotatePieceById,
+      checkSolution,
+    ]
   );
 
   const flipSelected = useCallback(() => {
@@ -859,7 +1129,10 @@ export function GameBoard({
     hasInteractedRef.current = true;
     setSelectedId(targetId);
     bringToFront(targetId);
-    setHistory((h) => [...h.slice(-29), clonePlacements(placements)]);
+    setHistory((h) => [
+      ...h.slice(-29),
+      { placements: clonePlacements(placements), trayIds: Array.from(trayIds) },
+    ]);
     const next = placements.map((p) =>
       p.pieceId === targetId
         ? transformKeepingCentroid(p, p.rotation, !p.flipped, pieceMap)
@@ -870,30 +1143,49 @@ export function GameBoard({
     setTransformImpulse({ pieceId: targetId, kind: 'flip', key: Date.now() });
     playRotateSound(soundEnabled, getPieceWeight(targetId));
     triggerHaptic('rotate');
-    checkSolution(next);
-  }, [selectedId, order, placements, pieceMap, victoryOpen, bringToFront, soundEnabled, getPieceWeight, checkSolution]);
+    if (!trayIds.has(targetId) || initialLayout.mode !== 'shelves') {
+      checkSolution(next, trayIds);
+    }
+  }, [
+    selectedId,
+    order,
+    placements,
+    trayIds,
+    initialLayout.mode,
+    pieceMap,
+    victoryOpen,
+    bringToFront,
+    soundEnabled,
+    getPieceWeight,
+    checkSolution,
+  ]);
 
   const handleUndo = useCallback(() => {
     if (history.length === 0 || victoryOpen) return;
     const prev = history[history.length - 1];
+    const nextTray = new Set(prev.trayIds);
     setHistory((h) => h.slice(0, -1));
-    setPlacements(prev);
-    setCoverage(
-      evaluateCoverage(
-        puzzle.silhouette,
-        prev.filter((p) => !isPieceInTray(p, initialLayout, pieceMap)),
-        96,
-        pieceMap
-      )
-    );
+    setPlacements(prev.placements);
+    setTrayIds(nextTray);
+    const inPlay =
+      initialLayout.mode === 'shelves'
+        ? prev.placements.filter((p) => !nextTray.has(p.pieceId))
+        : prev.placements;
+    setCoverage(evaluateCoverage(puzzle.silhouette, inPlay, 96, pieceMap));
     playWoodDrop(soundEnabled);
-  }, [history, victoryOpen, initialLayout, puzzle.silhouette, pieceMap, soundEnabled]);
+  }, [history, victoryOpen, initialLayout.mode, puzzle.silhouette, pieceMap, soundEnabled]);
 
   const handleReset = useCallback(() => {
     if (victoryOpen) return;
     hasInteractedRef.current = false;
-    setHistory((h) => [...h.slice(-29), clonePlacements(placements)]);
+    const nextTray =
+      initialLayout.mode === 'shelves' ? new Set(pieces.map((p) => p.id)) : new Set<string>();
+    setHistory((h) => [
+      ...h.slice(-29),
+      { placements: clonePlacements(placements), trayIds: Array.from(trayIds) },
+    ]);
     setPlacements(initialLayout.placements);
+    setTrayIds(nextTray);
     setSelectedId(null);
     setRevealedHintIds([]);
     setSnapPreview(null);
@@ -902,19 +1194,20 @@ export function GameBoard({
     setCoverage(
       evaluateCoverage(
         puzzle.silhouette,
-        initialLayout.placements.filter((p) => !isPieceInTray(p, initialLayout, pieceMap)),
+        initialLayout.mode === 'shelves' ? [] : initialLayout.placements,
         96,
         pieceMap
       )
     );
     setStatusMessage('Parçalar başlangıca alındı.');
     playWoodDrop(soundEnabled);
-  }, [victoryOpen, placements, initialLayout, puzzle.silhouette, pieceMap, soundEnabled]);
+  }, [victoryOpen, placements, trayIds, initialLayout, pieces, puzzle.silhouette, pieceMap, soundEnabled]);
 
   const handleHint = useCallback(() => {
     if (victoryOpen) return;
     const candidate = puzzle.solution.find((sol) => {
       if (revealedHintIds.includes(sol.pieceId)) return false;
+      if (initialLayout.mode === 'shelves' && trayIds.has(sol.pieceId)) return true;
       const cur = placements.find((p) => p.pieceId === sol.pieceId);
       if (!cur) return true;
       const c1 = getWorldCentroid(cur, pieceMap);
@@ -935,14 +1228,27 @@ export function GameBoard({
     setStatusMessage(`${candidate.pieceId} parçasının yeri gösterildi.`);
     playHintSound(soundEnabled);
     triggerHaptic('slider');
-  }, [victoryOpen, puzzle.solution, revealedHintIds, placements, pieceMap, bringToFront, soundEnabled]);
+  }, [
+    victoryOpen,
+    puzzle.solution,
+    revealedHintIds,
+    initialLayout.mode,
+    trayIds,
+    placements,
+    pieceMap,
+    bringToFront,
+    soundEnabled,
+  ]);
 
   const handleReplayPuzzle = useCallback(() => {
     hasInteractedRef.current = false;
+    const nextTray =
+      initialLayout.mode === 'shelves' ? new Set(pieces.map((p) => p.id)) : new Set<string>();
     setVictoryOpen(false);
     setSolvedReported(false);
     setLockGlow(false);
     setPlacements(initialLayout.placements);
+    setTrayIds(nextTray);
     setHistory([]);
     setHintsUsed(0);
     setRevealedHintIds([]);
@@ -953,13 +1259,13 @@ export function GameBoard({
     setCoverage(
       evaluateCoverage(
         puzzle.silhouette,
-        initialLayout.placements.filter((p) => !isPieceInTray(p, initialLayout, pieceMap)),
+        initialLayout.mode === 'shelves' ? [] : initialLayout.placements,
         96,
         pieceMap
       )
     );
     document.body.dataset.state = 'playing';
-  }, [initialLayout, puzzle.silhouette, pieceMap]);
+  }, [initialLayout, pieces, puzzle.silhouette, pieceMap]);
 
   useEffect(() => {
     if (!statusMessage) return;
@@ -995,6 +1301,7 @@ export function GameBoard({
         setSelectedId(order[(idx + 1) % order.length]);
       } else if (
         selectedId &&
+        !(initialLayout.mode === 'shelves' && trayIds.has(selectedId)) &&
         ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)
       ) {
         e.preventDefault();
@@ -1005,7 +1312,7 @@ export function GameBoard({
           p.pieceId === selectedId ? { ...p, x: p.x + dx, y: p.y + dy } : p
         );
         setPlacements(next);
-        checkSolution(next);
+        checkSolution(next, trayIds);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -1015,6 +1322,8 @@ export function GameBoard({
     helpOpen,
     studioOpen,
     selectedId,
+    trayIds,
+    initialLayout.mode,
     order,
     placements,
     toggleFullscreen,
@@ -1237,28 +1546,17 @@ export function GameBoard({
               );
             })()}
           </div>
-          <div
-            className={`truncate text-right min-w-0 ${
-              !statusMessage && overlappingIds.size > 0 ? 'font-semibold' : 'text-[var(--text-muted)]'
-            }`}
-            style={
-              !statusMessage && overlappingIds.size > 0
-                ? { color: 'var(--overlap-stroke)' }
-                : undefined
-            }
-          >
+          <div className="truncate text-right min-w-0 text-[var(--text-muted)]">
             {statusMessage ??
               (solvedReported
                 ? 'Tamamlandı · İnceleme modu'
-                : overlappingIds.size > 0
-                  ? 'Parçalar çakışıyor'
-                  : selectedId
-                    ? isWide
-                      ? `${selectedId} seçili · tekerlek veya çift dokun`
-                      : `${selectedId} seçili · çift dokun`
-                    : isWide
-                      ? 'Sürükle · tekerlek ile döndür'
-                      : 'Parçayı seç veya sürükle')}
+                : selectedId
+                  ? isWide
+                    ? `${selectedId} seçili · tekerlek veya çift dokun`
+                    : `${selectedId} seçili · çift dokun`
+                  : isWide
+                    ? 'Sürükle · tekerlek ile döndür'
+                    : 'Parçayı seç veya sürükle')}
           </div>
         </div>
 
@@ -1273,25 +1571,49 @@ export function GameBoard({
           />
         </div>
 
-        {/* Interactive SVG board framed inside heavy heirloom solid-walnut StudioChassis */}
-        <StudioChassis
-          theme={studioTheme}
-          variant="board"
-          shimmerActive={lockGlow}
-          railLabel={`${studioTheme.name} · ${getMaterialCollection(materialPalette).name} · ${puzzle.letterId.startsWith('FINAL_') ? 'Efsane' : puzzle.letterId} · ${pieces.length} Parça`}
-          className="flex-1 min-h-0 w-full max-w-[1440px]"
-        >
-          <svg
-            ref={svgRef}
-            data-testid="tangram-board"
-            viewBox={`${viewBox.minX} ${viewBox.minY} ${viewBox.width} ${viewBox.height}`}
-            className="w-full h-full touch-none block"
-            preserveAspectRatio="xMidYMid meet"
-            onPointerMove={handleSvgPointerMove}
-            onPointerUp={finishDrag}
-            onPointerCancel={finishDrag}
-            onPointerDown={() => setSelectedId(null)}
+        {/* Playfield row: external studio shelves (desktop) + centered monoblock walnut board */}
+        <div className="flex-1 min-h-0 w-full max-w-[1440px] flex items-stretch justify-center gap-3 lg:gap-4">
+          {initialLayout.mode === 'shelves' && (
+            <PieceShelf
+              side="left"
+              label="Sol Raf"
+              pieces={leftShelfPieces}
+              placements={placements}
+              trayIds={trayIds}
+              draggingPieceId={shelfDrag?.moved ? shelfDrag.pieceId : null}
+              selectedId={selectedId}
+              maxSpan={maxPieceSpan}
+              studioTheme={studioTheme}
+              materialPalette={materialPalette}
+              tones={tones}
+              getPieceToneSlot={getPieceToneSlot}
+              onSlotPointerDown={handleShelfSlotPointerDown}
+              onBoardSlotClick={(pid) => {
+                setSelectedId(pid);
+                bringToFront(pid);
+              }}
+            />
+          )}
+
+          {/* Interactive SVG board framed inside heirloom solid-hardwood StudioChassis */}
+          <StudioChassis
+            theme={studioTheme}
+            variant="board"
+            shimmerActive={lockGlow}
+            railLabel={`${studioTheme.name} · ${getMaterialCollection(materialPalette).name} · ${puzzle.letterId.startsWith('FINAL_') ? 'Efsane' : puzzle.letterId} · ${pieces.length} Parça`}
+            className="flex-1 min-h-0 min-w-0"
           >
+            <svg
+              ref={svgRef}
+              data-testid="tangram-board"
+              viewBox={`${viewBox.minX} ${viewBox.minY} ${viewBox.width} ${viewBox.height}`}
+              className="w-full h-full touch-none block"
+              preserveAspectRatio="xMidYMid meet"
+              onPointerMove={handleSvgPointerMove}
+              onPointerUp={finishDrag}
+              onPointerCancel={finishDrag}
+              onPointerDown={() => setSelectedId(null)}
+            >
             <WoodDefs
               idPrefix={`board-${svgId}`}
               material={materialPalette}
@@ -1430,71 +1752,26 @@ export function GameBoard({
               );
             })}
 
-            {/* Sleek brushed-brass vertical divider bars matching Gece Safiri & Pirinç reference */}
-            {initialLayout.mode === 'wings' &&
-              initialLayout.leftDividerX !== undefined &&
-              initialLayout.rightDividerX !== undefined && (
-                <g pointerEvents="none">
-                  {[initialLayout.leftDividerX, initialLayout.rightDividerX].map((dx, i) => {
-                    const barW = 0.145;
-                    const barTop = viewBox.minY + 0.34;
-                    const barH = viewBox.height - 0.68;
-                    const barBottom = barTop + barH;
-                    const sheenH = barH * 0.36;
-                    const sheenY = barTop + (barH - sheenH) * 0.5;
-                    return (
-                      <g key={`brass-div-${i}`}>
-                        {/* Subtle contact shadow grounding brass bar */}
-                        <rect
-                          x={dx - barW / 2 + 0.02}
-                          y={barTop + 0.03}
-                          width={barW}
-                          height={barH}
-                          rx={barW / 2}
-                          fill="#040812"
-                          fillOpacity={0.55}
-                        />
-                        {/* Rounded brushed-brass bar body */}
-                        <rect
-                          x={dx - barW / 2}
-                          y={barTop}
-                          width={barW}
-                          height={barH}
-                          rx={barW / 2}
-                          fill={`url(#brass-bar-${svgId})`}
-                          stroke={studioTheme.sliderTo}
-                          strokeWidth={0.012}
-                        />
-                        {/* Luminous vertical center sheen slot */}
-                        <rect
-                          x={dx - barW * 0.16}
-                          y={sheenY}
-                          width={barW * 0.32}
-                          height={sheenH}
-                          rx={barW * 0.16}
-                          fill="#FFF6D8"
-                          fillOpacity={0.58}
-                        />
-                        {/* Small recessed brass end-dots */}
-                        <circle cx={dx} cy={barTop + barW * 0.92} r={barW * 0.24} fill="#5C4418" fillOpacity={0.62} />
-                        <circle cx={dx} cy={barBottom - barW * 0.92} r={barW * 0.24} fill="#5C4418" fillOpacity={0.62} />
-                      </g>
-                    );
-                  })}
-                </g>
-              )}
-
-            {/* Sleek brushed-brass horizontal divider line (portrait mobile layout) */}
+            {/* Subtle etched horizontal groove separator (portrait mobile layout only) */}
             {initialLayout.mode === 'bottom' && initialLayout.bottomDividerY !== undefined && (
               <g pointerEvents="none">
-                <rect
-                  x={viewBox.minX + 0.4}
-                  y={initialLayout.bottomDividerY - 0.04}
-                  width={viewBox.width - 0.8}
-                  height={0.08}
-                  rx={0.04}
-                  fill={`url(#brass-bar-${svgId})`}
-                  opacity={0.82}
+                <line
+                  x1={viewBox.minX + 0.55}
+                  y1={initialLayout.bottomDividerY}
+                  x2={viewBox.minX + viewBox.width - 0.55}
+                  y2={initialLayout.bottomDividerY}
+                  stroke={darkCavity ? 'rgba(0, 0, 0, 0.55)' : 'rgba(28, 34, 42, 0.22)'}
+                  strokeWidth={0.032}
+                  strokeLinecap="round"
+                />
+                <line
+                  x1={viewBox.minX + 0.55}
+                  y1={initialLayout.bottomDividerY + 0.028}
+                  x2={viewBox.minX + viewBox.width - 0.55}
+                  y2={initialLayout.bottomDividerY + 0.028}
+                  stroke={darkCavity ? 'rgba(255, 240, 210, 0.14)' : 'rgba(255, 255, 255, 0.45)'}
+                  strokeWidth={0.018}
+                  strokeLinecap="round"
                 />
               </g>
             )}
@@ -1523,8 +1800,9 @@ export function GameBoard({
               </g>
             )}
 
-            {/* 3D 1cm solid hardwood tangram pieces */}
+            {/* Solid matte hardwood tangram pieces */}
             {order.map((id) => {
+              if (initialLayout.mode === 'shelves' && trayIds.has(id)) return null;
               const placement = placements.find((p) => p.pieceId === id);
               if (!placement) return null;
               const piece = pieceMap[id];
@@ -1534,13 +1812,9 @@ export function GameBoard({
               const tone = tones[toneIdx];
               const isSelected = selectedId === id;
               const isDragging = draggingId === id;
-              const isOverlapping = overlappingIds.has(id);
 
-              // Check if piece rests behind a wing divider (compact preview) or sits inside pocket (flush joinery)
               const c = getLocalCentroid(poly);
-              const inTray = !isDragging && isPieceInTray(placement, initialLayout, pieceMap);
               const inPocket =
-                !inTray &&
                 c.x >= puzzle.bbox.minX - 0.25 &&
                 c.x <= puzzle.bbox.maxX + 0.25 &&
                 c.y >= puzzle.bbox.minY - 0.25 &&
@@ -1554,11 +1828,9 @@ export function GameBoard({
                     ? 'seated'
                     : 'rest';
 
-              // Always crisp dark hardwood edge contrast on the deep dark espresso board
-              const baseOutline = getPieceOutlineColor(tone, true);
+              const baseOutline = getPieceOutlineColor(tone, darkCavity);
               const grainTransform = `translate(${placement.x} ${placement.y}) rotate(${placement.rotation}) ${placement.flipped ? 'scale(-1 1)' : ''}`;
-              const visualScale = inTray ? initialLayout.trayScale : 1;
-              // Position-dependent live top-left studio lamp intensity (0.12..1)
+              const visualScale = 1;
               const nx = Math.max(0, Math.min(1, (c.x - viewBox.minX) / Math.max(0.001, viewBox.width)));
               const ny = Math.max(0, Math.min(1, (c.y - viewBox.minY) / Math.max(0.001, viewBox.height)));
               const lampIntensity = Math.max(0.12, Math.min(1, 1 - (nx * 0.58 + ny * 0.42)));
@@ -1582,7 +1854,6 @@ export function GameBoard({
                   unifiedPlaque={lockGlow}
                   visualScale={visualScale}
                   scaleCenter={c}
-                  isOverlapping={isOverlapping}
                   accentStroke={studioTheme.sliderFrom}
                   baseOutline={baseOutline}
                   onPointerDown={(e) => handlePiecePointerDown(id, e)}
@@ -1624,7 +1895,7 @@ export function GameBoard({
               </g>
             )}
 
-            {/* Dual concentric brass snap confirmation rings */}
+            {/* Neutral warm wood contact ring (zero-spoiler, 380ms) */}
             {snapFeedback && (
               <g key={snapFeedback.key} pointerEvents="none">
                 <circle
@@ -1632,25 +1903,8 @@ export function GameBoard({
                   cy={snapFeedback.y}
                   r={0.18}
                   fill="none"
-                  stroke={studioTheme.sliderFrom}
-                  strokeWidth={0.055}
-                  className="animate-snap-pulse"
-                />
-                <circle
-                  cx={snapFeedback.x}
-                  cy={snapFeedback.y}
-                  r={0.14}
-                  fill="none"
-                  stroke={studioTheme.sliderFrom}
-                  strokeWidth={0.028}
-                  className="animate-snap-pulse-outer"
-                />
-                <circle
-                  cx={snapFeedback.x}
-                  cy={snapFeedback.y}
-                  r={0.055}
-                  fill="#FFF7DC"
-                  fillOpacity={0.9}
+                  stroke="rgba(255, 240, 214, 0.28)"
+                  strokeWidth={0.048}
                   className="animate-snap-pulse"
                 />
               </g>
@@ -1753,6 +2007,29 @@ export function GameBoard({
           )}
         </StudioChassis>
 
+          {initialLayout.mode === 'shelves' && (
+            <PieceShelf
+              side="right"
+              label="Sağ Raf"
+              pieces={rightShelfPieces}
+              placements={placements}
+              trayIds={trayIds}
+              draggingPieceId={shelfDrag?.moved ? shelfDrag.pieceId : null}
+              selectedId={selectedId}
+              maxSpan={maxPieceSpan}
+              studioTheme={studioTheme}
+              materialPalette={materialPalette}
+              tones={tones}
+              getPieceToneSlot={getPieceToneSlot}
+              onSlotPointerDown={handleShelfSlotPointerDown}
+              onBoardSlotClick={(pid) => {
+                setSelectedId(pid);
+                bringToFront(pid);
+              }}
+            />
+          )}
+        </div>
+
         {/* Post-victory board inspect bar */}
         {solvedReported && !victoryOpen && (
           <div
@@ -1793,10 +2070,10 @@ export function GameBoard({
         )}
       </main>
 
-      {/* Grounded solid console dock with live selected-piece preview chip */}
+      {/* Grounded solid console dock with single-line piece label & separated Reset */}
       <footer className="relative z-10 shrink-0 w-full px-2 sm:px-4 lg:px-6 pt-0.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         <div className="console-dock max-w-[1440px] mx-auto rounded-2xl p-1.5 sm:px-3 sm:py-1.5 flex items-center gap-2 sm:gap-2.5">
-          {/* Selected-piece miniature wooden preview badge (desktop & tablet) */}
+          {/* Selected-piece miniature wooden preview badge + single-line label (desktop & tablet) */}
           {(() => {
             const activeId = selectedId ?? order[order.length - 1];
             const activePiece = activeId ? pieceMap[activeId] : undefined;
@@ -1807,9 +2084,9 @@ export function GameBoard({
             const activeBB = getBoundingBox(activePoly);
             const pad = 0.25;
             return (
-              <div className="hidden md:flex items-center gap-2.5 pr-3 mr-1 border-r border-[var(--border-hairline)] shrink-0">
+              <div className="hidden md:flex items-center gap-2 pr-3 mr-0.5 border-r border-[var(--border-hairline)] shrink-0">
                 <div
-                  className="w-11 h-11 rounded-xl flex items-center justify-center border"
+                  className="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0"
                   style={{
                     backgroundColor: 'var(--studio-panel-surface)',
                     borderColor: 'var(--studio-panel-border)',
@@ -1817,7 +2094,7 @@ export function GameBoard({
                 >
                   <svg
                     viewBox={`${activeBB.minX - pad} ${activeBB.minY - pad} ${activeBB.width + pad * 2} ${activeBB.height + pad * 2}`}
-                    className="w-8 h-8"
+                    className="w-6 h-6"
                     aria-hidden="true"
                   >
                     <path
@@ -1829,27 +2106,22 @@ export function GameBoard({
                     />
                   </svg>
                 </div>
-                <div className="leading-tight min-w-[76px]">
-                  <div className="text-xs font-display font-bold text-[var(--text-primary)] whitespace-nowrap">
-                    Parça {activeId}
-                  </div>
-                  <div className="text-[11px] font-mono-num text-[var(--text-muted)] whitespace-nowrap">
-                    {activePlacement.rotation}°{activePlacement.flipped ? ' · Ayna' : ''}
-                  </div>
-                </div>
+                <span className="text-xs font-mono-num font-semibold text-[var(--text-primary)] whitespace-nowrap">
+                  Parça {activeId} · {activePlacement.rotation}°{activePlacement.flipped ? ' · Ayna' : ''}
+                </span>
               </div>
             );
           })()}
 
-          <div className="flex-1 grid grid-cols-6 gap-1.5 sm:gap-2">
+          <div className="flex-1 grid grid-cols-6 sm:flex sm:items-center gap-1.5 sm:gap-2 min-w-0">
             <button
               type="button"
               onClick={() => rotateSelected(-45)}
               aria-label="Seçili parçayı sola 45 derece döndür"
               title="Sola 45° döndür (Shift+R veya tekerlek)"
-              className="console-btn min-h-[46px] sm:min-h-[44px] px-1 sm:px-3 rounded-xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 text-[var(--text-primary)] cursor-pointer"
+              className="console-btn min-h-[46px] sm:min-h-0 sm:h-11 sm:flex-1 px-1 sm:px-3 rounded-xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 text-[var(--text-primary)] cursor-pointer"
             >
-              <RotateCcw className="w-[18px] h-[18px] shrink-0" />
+              <RotateCcw className="w-[17px] h-[17px] sm:w-[16px] sm:h-[16px] shrink-0" />
               <span className="text-[11px] sm:text-[13px] font-semibold whitespace-nowrap">−45°</span>
             </button>
 
@@ -1858,9 +2130,9 @@ export function GameBoard({
               onClick={() => rotateSelected(45)}
               aria-label="Seçili parçayı sağa 45 derece döndür"
               title="Sağa 45° döndür (R veya tekerlek)"
-              className="console-btn min-h-[46px] sm:min-h-[44px] px-1 sm:px-3 rounded-xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 text-[var(--text-primary)] cursor-pointer"
+              className="console-btn min-h-[46px] sm:min-h-0 sm:h-11 sm:flex-1 px-1 sm:px-3 rounded-xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 text-[var(--text-primary)] cursor-pointer"
             >
-              <RotateCw className="w-[18px] h-[18px] shrink-0" />
+              <RotateCw className="w-[17px] h-[17px] sm:w-[16px] sm:h-[16px] shrink-0" />
               <span className="text-[11px] sm:text-[13px] font-semibold whitespace-nowrap">+45°</span>
             </button>
 
@@ -1869,9 +2141,9 @@ export function GameBoard({
               onClick={flipSelected}
               aria-label="Seçili parçayı çevir"
               title="Çevir (F)"
-              className="console-btn min-h-[46px] sm:min-h-[44px] px-1 sm:px-3 rounded-xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 text-[var(--text-primary)] cursor-pointer"
+              className="console-btn min-h-[46px] sm:min-h-0 sm:h-11 sm:flex-1 px-1 sm:px-3 rounded-xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 text-[var(--text-primary)] cursor-pointer"
             >
-              <FlipHorizontal2 className="w-[18px] h-[18px] shrink-0" />
+              <FlipHorizontal2 className="w-[17px] h-[17px] sm:w-[16px] sm:h-[16px] shrink-0" />
               <span className="text-[11px] sm:text-[13px] font-semibold whitespace-nowrap">Çevir</span>
             </button>
 
@@ -1881,9 +2153,9 @@ export function GameBoard({
               disabled={history.length === 0}
               aria-label="Son hamleyi geri al"
               title="Geri Al (Z)"
-              className="console-btn min-h-[46px] sm:min-h-[44px] px-1 sm:px-3 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 text-[var(--text-primary)] cursor-pointer"
+              className="console-btn min-h-[46px] sm:min-h-0 sm:h-11 sm:flex-1 px-1 sm:px-3 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 text-[var(--text-primary)] cursor-pointer"
             >
-              <Undo2 className="w-[18px] h-[18px] shrink-0" />
+              <Undo2 className="w-[17px] h-[17px] sm:w-[16px] sm:h-[16px] shrink-0" />
               <span className="text-[11px] sm:text-[13px] font-semibold whitespace-nowrap">Geri Al</span>
             </button>
 
@@ -1892,7 +2164,7 @@ export function GameBoard({
               onClick={handleHint}
               aria-label="İpucu göster"
               title="İpucu (H)"
-              className="min-h-[46px] sm:min-h-[44px] px-1 sm:px-3 rounded-xl border active:translate-y-[1px] flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 transition-transform cursor-pointer"
+              className="min-h-[46px] sm:min-h-0 sm:h-11 sm:flex-1 px-1 sm:px-3 rounded-xl border active:translate-y-[1px] flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 transition-transform cursor-pointer"
               style={{
                 backgroundColor: 'var(--hint-bg)',
                 borderColor: 'var(--hint-border)',
@@ -1900,23 +2172,93 @@ export function GameBoard({
                 boxShadow: '0 2px 0 rgba(130, 88, 12, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.5)',
               }}
             >
-              <Lightbulb className="w-[18px] h-[18px] shrink-0" />
+              <Lightbulb className="w-[17px] h-[17px] sm:w-[16px] sm:h-[16px] shrink-0" />
               <span className="text-[11px] sm:text-[13px] font-semibold whitespace-nowrap">İpucu</span>
             </button>
+
+            <div className="hidden sm:block w-px h-6 bg-[var(--border-hairline)] mx-1 shrink-0" aria-hidden="true" />
 
             <button
               type="button"
               onClick={handleReset}
               aria-label="Parçaları başlangıca sıfırla"
               title="Başlangıca sıfırla"
-              className="console-btn min-h-[46px] sm:min-h-[44px] px-1 sm:px-3 rounded-xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 text-[var(--text-primary)] cursor-pointer"
+              className="console-btn min-h-[46px] sm:min-h-0 sm:h-11 sm:px-4 sm:shrink-0 px-1 rounded-xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
             >
-              <RefreshCcw className="w-[18px] h-[18px] shrink-0" />
+              <RefreshCcw className="w-[17px] h-[17px] sm:w-[16px] sm:h-[16px] shrink-0" />
               <span className="text-[11px] sm:text-[13px] font-semibold whitespace-nowrap">Sıfırla</span>
             </button>
           </div>
         </div>
       </footer>
+
+      {/* Matched-scale floating drag preview during external shelf -> board drag */}
+      {shelfDrag?.moved &&
+        (() => {
+          const piece = pieceMap[shelfDrag.pieceId];
+          if (!piece) return null;
+          const toneIdx = getPieceToneSlot(piece);
+          const tone = tones[toneIdx];
+          const localPoly = transformPolygonNum(
+            piece.vertices,
+            0,
+            0,
+            shelfDrag.rotation,
+            shelfDrag.flipped
+          );
+          const localC = getLocalCentroid(localPoly);
+          const bb = getBoundingBox(localPoly);
+          const pad = 0.25;
+          const vbW = bb.width + pad * 2;
+          const vbH = bb.height + pad * 2;
+          const boardPxPerUnit =
+            svgSize.width > 0 && svgSize.height > 0
+              ? Math.min(
+                  svgSize.width / Math.max(0.001, viewBox.width),
+                  svgSize.height / Math.max(0.001, viewBox.height)
+                )
+              : 78;
+          const widthPx = vbW * boardPxPerUnit;
+          const heightPx = vbH * boardPxPerUnit;
+          const cxFrac = (localC.x - (bb.minX - pad)) / vbW;
+          const cyFrac = (localC.y - (bb.minY - pad)) / vbH;
+          const dragIdPrefix = `drag-${svgId}`;
+          const grainTransform = `rotate(${shelfDrag.rotation}) ${shelfDrag.flipped ? 'scale(-1 1)' : ''}`;
+          return (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none fixed z-40"
+              style={{
+                left: `${shelfDrag.clientX - cxFrac * widthPx}px`,
+                top: `${shelfDrag.clientY - cyFrac * heightPx}px`,
+                width: `${widthPx}px`,
+                height: `${heightPx}px`,
+              }}
+            >
+              <svg
+                viewBox={`${bb.minX - pad} ${bb.minY - pad} ${vbW} ${vbH}`}
+                className="w-full h-full overflow-visible"
+              >
+                <WoodDefs idPrefix={dragIdPrefix} material={materialPalette} isDarkCavity={darkCavity} />
+                <WoodenPiece
+                  id={piece.id}
+                  clipId={`${dragIdPrefix}-clip-${piece.id}`}
+                  idPrefix={dragIdPrefix}
+                  toneIdx={toneIdx}
+                  tone={tone}
+                  vertices={localPoly}
+                  localVertices={piece.vertices}
+                  grainTransform={grainTransform}
+                  state="dragging"
+                  lampIntensity={0.92}
+                  accentStroke={studioTheme.sliderFrom}
+                  baseOutline={getPieceOutlineColor(tone, darkCavity)}
+                  interactive={false}
+                />
+              </svg>
+            </div>
+          );
+        })()}
 
       {/* In-game Studio Theme & Material Drawer */}
       {studioOpen && (

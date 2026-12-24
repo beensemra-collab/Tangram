@@ -97,9 +97,9 @@ export interface MaterialCollection {
   tiers: readonly [string, string, string, string, string, string];
 }
 
-export const DEFAULT_WOOD_THEME: WoodThemeId = 'sapphire';
-export const DEFAULT_MATERIAL_PALETTE: MaterialPaletteId = 'iznik';
-export const DEFAULT_SOUND_PROFILE: SoundProfileId = 'crystal';
+export const DEFAULT_WOOD_THEME: WoodThemeId = 'walnut';
+export const DEFAULT_MATERIAL_PALETTE: MaterialPaletteId = 'natural';
+export const DEFAULT_SOUND_PROFILE: SoundProfileId = 'wood';
 
 /** Deterministik PRNG — yeniden çizimde titreşimsiz doku üretimi için */
 export function mulberry32(seed: number): () => number {
@@ -271,12 +271,12 @@ export const STUDIO_THEMES: readonly StudioTheme[] = [
     chassisVia: '#6D825D',
     chassisTo: '#506243',
     chassisBorder: '#AEC09C',
-    cavityBg: '#D4DFCD',
-    cavityBorder: '#A0B396',
+    cavityBg: '#273524',
+    cavityBorder: '#182216',
     socketBg: '#E9F0E3',
     socketHoverBg: '#D9E6CF',
-    silhouetteFill: '#263628',
-    silhouetteStroke: '#182419',
+    silhouetteFill: '#141D12',
+    silhouetteStroke: '#A7BD93',
     sliderFrom: '#EBD18A',
     sliderVia: '#B38B3C',
     sliderTo: '#7D5E22',
@@ -305,12 +305,12 @@ export const STUDIO_THEMES: readonly StudioTheme[] = [
     chassisVia: '#AD4F58',
     chassisTo: '#883640',
     chassisBorder: '#E5969B',
-    cavityBg: '#EED4D1',
-    cavityBorder: '#CA9B9B',
+    cavityBg: '#421E23',
+    cavityBorder: '#281115',
     socketBg: '#F7E7E5',
     socketHoverBg: '#EED2CF',
-    silhouetteFill: '#3D1D22',
-    silhouetteStroke: '#281115',
+    silhouetteFill: '#220E12',
+    silhouetteStroke: '#E0A3A8',
     sliderFrom: '#F0D796',
     sliderVia: '#C6A04C',
     sliderTo: '#8F6F27',
@@ -339,12 +339,12 @@ export const STUDIO_THEMES: readonly StudioTheme[] = [
     chassisVia: '#AEBCCB',
     chassisTo: '#8C9CAE',
     chassisBorder: '#E3ECF5',
-    cavityBg: '#D6E0EA',
-    cavityBorder: '#A8B8C9',
+    cavityBg: '#243140',
+    cavityBorder: '#151F2B',
     socketBg: '#E8EFF6',
     socketHoverBg: '#D6E3EF',
-    silhouetteFill: '#1E2D3D',
-    silhouetteStroke: '#111B26',
+    silhouetteFill: '#121A24',
+    silhouetteStroke: '#9EB2C6',
     sliderFrom: '#EBD18A',
     sliderVia: '#BA913E',
     sliderTo: '#87651F',
@@ -373,12 +373,12 @@ export const STUDIO_THEMES: readonly StudioTheme[] = [
     chassisVia: '#B87648',
     chassisTo: '#94582F',
     chassisBorder: '#E7AF84',
-    cavityBg: '#EBD7C3',
-    cavityBorder: '#C8A689',
+    cavityBg: '#3D2416',
+    cavityBorder: '#24140B',
     socketBg: '#F4E5D5',
     socketHoverBg: '#EAD2BA',
-    silhouetteFill: '#3B2113',
-    silhouetteStroke: '#24130A',
+    silhouetteFill: '#1E1008',
+    silhouetteStroke: '#DFAD80',
     sliderFrom: '#F7CC8B',
     sliderVia: '#CE8945',
     sliderTo: '#945821',

@@ -51,7 +51,7 @@ export function WoodDefs({ idPrefix, material = 'natural', isDarkCavity = true }
 
         return (
           <g key={`${material}-${idx}`}>
-            {/* Pillow top glaze gradient — luminous top-left to deep rich bottom-right */}
+            {/* Matte oiled hardwood face gradient — calm top-left 45° light source */}
             <linearGradient
               id={`${idPrefix}-wood-grad-${idx}`}
               x1="0%"
@@ -59,13 +59,12 @@ export function WoodDefs({ idPrefix, material = 'natural', isDarkCavity = true }
               x2="100%"
               y2="100%"
             >
-              <stop offset="0%" stopColor={tone.highlight} stopOpacity="0.98" />
-              <stop offset="28%" stopColor={tone.fill} />
-              <stop offset="76%" stopColor={tone.fill} />
+              <stop offset="0%" stopColor={tone.fill} />
+              <stop offset="62%" stopColor={tone.fill} />
               <stop offset="100%" stopColor={tone.fillMid} />
             </linearGradient>
 
-            {/* Crisp directional 3D pillow inner bevel (clipped inside each inset tile!) */}
+            {/* Fine matte satin chamfer edge highlight (zero plastic gloss) */}
             <linearGradient
               id={`${idPrefix}-bevel-grad-${idx}`}
               x1="0%"
@@ -73,10 +72,10 @@ export function WoodDefs({ idPrefix, material = 'natural', isDarkCavity = true }
               x2="100%"
               y2="100%"
             >
-              <stop offset="0%" stopColor={material === 'iznik' ? '#FFFFFF' : tone.highlight} stopOpacity={material === 'iznik' ? '0.68' : '0.62'} />
-              <stop offset="38%" stopColor={tone.highlight} stopOpacity="0.22" />
-              <stop offset="62%" stopColor={tone.edge} stopOpacity="0.42" />
-              <stop offset="100%" stopColor={tone.stroke} stopOpacity="0.72" />
+              <stop offset="0%" stopColor={tone.highlight} stopOpacity="0.62" />
+              <stop offset="42%" stopColor={tone.highlight} stopOpacity="0.16" />
+              <stop offset="60%" stopColor={tone.edge} stopOpacity="0.34" />
+              <stop offset="100%" stopColor={tone.stroke} stopOpacity="0.54" />
             </linearGradient>
 
             {/* Deterministic wood grain / material texture locked in local piece space */}
@@ -327,11 +326,11 @@ export function WoodDefs({ idPrefix, material = 'natural', isDarkCavity = true }
         );
       })}
 
-      {/* Soft pillowed glaze dome sheen (bright top-left ceramic bounce, subtle deep lower-right edge) */}
+      {/* Subtle matte oiled wood/stone falloff across top surface (no glossy resin sheen) */}
       <linearGradient id={`${idPrefix}-varnish-sheen`} x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stopColor="#FFFFFF" stopOpacity={material === 'iznik' ? '0.2' : '0.11'} />
-        <stop offset="44%" stopColor="#FFFBF0" stopOpacity="0.02" />
-        <stop offset="100%" stopColor="#081020" stopOpacity={material === 'iznik' ? '0.18' : '0.11'} />
+        <stop offset="0%" stopColor="#FFFBF0" stopOpacity="0.09" />
+        <stop offset="50%" stopColor="#FFFBF0" stopOpacity="0.0" />
+        <stop offset="100%" stopColor="#120802" stopOpacity="0.13" />
       </linearGradient>
 
       {/* Dark/light milled cavity floor wood grain (seamless tile edges) */}
@@ -388,17 +387,17 @@ export function WoodDefs({ idPrefix, material = 'natural', isDarkCavity = true }
         <feComposite in="aoInner" in2="SourceAlpha" operator="in" />
       </filter>
 
-      {/* Grounded contact shadow (resting 1cm solid wood blocks) & elevated lifted shadow (dragging/selected) */}
-      <filter id={`${idPrefix}-shadow-seated`} x="-10%" y="-10%" width="125%" height="130%">
-        <feDropShadow dx="0.01" dy="0.02" stdDeviation="0.016" floodColor="#080301" floodOpacity="0.4" />
+      {/* Grounded 1cm solid-wood contact shadow & elevated lift shadows */}
+      <filter id={`${idPrefix}-shadow-seated`} x="-18%" y="-18%" width="142%" height="146%">
+        <feDropShadow dx="0.028" dy="0.056" stdDeviation="0.042" floodColor="#080301" floodOpacity="0.56" />
       </filter>
 
-      <filter id={`${idPrefix}-shadow-rest`} x="-18%" y="-18%" width="146%" height="156%">
-        <feDropShadow dx="0.042" dy="0.088" stdDeviation="0.058" floodColor="#060200" floodOpacity="0.52" />
+      <filter id={`${idPrefix}-shadow-rest`} x="-22%" y="-22%" width="154%" height="162%">
+        <feDropShadow dx="0.052" dy="0.11" stdDeviation="0.072" floodColor="#060200" floodOpacity="0.58" />
       </filter>
 
-      <filter id={`${idPrefix}-shadow-lift`} x="-28%" y="-28%" width="176%" height="186%">
-        <feDropShadow dx="0.095" dy="0.21" stdDeviation="0.145" floodColor="#040100" floodOpacity="0.62" />
+      <filter id={`${idPrefix}-shadow-lift`} x="-32%" y="-32%" width="184%" height="196%">
+        <feDropShadow dx="0.11" dy="0.25" stdDeviation="0.165" floodColor="#040100" floodOpacity="0.66" />
       </filter>
     </defs>
   );

@@ -29,8 +29,8 @@ export function SilhouettePreview({
   puzzle,
   solved = false,
   showSymmetryAxes = false,
-  materialPalette = 'iznik',
-  isDark = true,
+  materialPalette = 'natural',
+  isDark = false,
   className = 'w-full h-full',
 }: SilhouettePreviewProps) {
   const rawId = useId().replace(/:/g, '');
@@ -55,8 +55,8 @@ export function SilhouettePreview({
 
       <path
         d={silPath}
-        fill={solved ? 'var(--silhouette-fill)' : 'var(--silhouette-fill)'}
-        stroke={solved ? 'var(--silhouette-stroke)' : 'var(--silhouette-stroke)'}
+        fill="var(--silhouette-fill)"
+        stroke="var(--silhouette-stroke)"
         strokeWidth={0.045}
         strokeLinejoin="round"
       />
@@ -66,8 +66,8 @@ export function SilhouettePreview({
           const piece = pieceMap[pl.pieceId];
           if (!piece) return null;
           const poly = getPlacementPolygonNum(pl, pieceMap);
-          const inset = insetPolygon(poly, 0.036);
-          const tilePath = roundedPolygonSvgPath(inset, 0.068);
+          const inset = insetPolygon(poly, 0.038);
+          const tilePath = roundedPolygonSvgPath(inset, 0.034);
           const code = piece.id.charCodeAt(0) - 65;
           const toneIdx = code >= 0 && code < 26 ? code % tones.length : piece.toneIndex % tones.length;
           const tone = tones[toneIdx];
@@ -84,8 +84,8 @@ export function SilhouettePreview({
                 d={tilePath}
                 fill={`url(#prev-${rawId}-wood-grad-${toneIdx})`}
                 stroke={outline}
-                strokeWidth={0.018}
-                strokeOpacity={0.4}
+                strokeWidth={0.016}
+                strokeOpacity={0.78}
                 strokeLinejoin="round"
               />
               <g clipPath={`url(#${clipId})`}>
@@ -94,7 +94,8 @@ export function SilhouettePreview({
                   d={tilePath}
                   fill="none"
                   stroke={`url(#prev-${rawId}-bevel-grad-${toneIdx})`}
-                  strokeWidth={0.095}
+                  strokeWidth={0.044}
+                  strokeOpacity={0.68}
                   strokeLinejoin="round"
                 />
               </g>

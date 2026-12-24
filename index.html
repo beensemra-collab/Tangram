@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="tr" data-wood-theme="sapphire" class="dark">
+<html lang="tr" data-wood-theme="walnut">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <meta name="theme-color" content="#16233E" />
+    <meta name="theme-color" content="#F4EFE6" />
     <title>Harf Tangramı</title>
     <meta name="description" content="Doğal ahşap, mermer ve pirinç dokulu, matematiksel olarak doğrulanmış 161 bulmacalı Türkçe tangram oyunu." />
     <meta property="og:title" content="Harf Tangramı" />
@@ -27,16 +27,16 @@
         };
         try {
           var raw = localStorage.getItem('harf_tangrami_save_v1');
-          var t = 'sapphire';
+          var t = 'walnut';
           if (raw) {
             var p = JSON.parse(raw);
             if (p && typeof p.woodTheme === 'string' && MAP[p.woodTheme]) {
               t = p.woodTheme;
-            } else if (p && p.theme === 'light') {
-              t = 'walnut';
+            } else if (p && p.theme === 'dark') {
+              t = 'night';
             }
           }
-          var entry = MAP[t] || MAP.sapphire;
+          var entry = MAP[t] || MAP.walnut;
           var root = document.documentElement;
           root.setAttribute('data-wood-theme', t);
           if (entry[1]) root.classList.add('dark');

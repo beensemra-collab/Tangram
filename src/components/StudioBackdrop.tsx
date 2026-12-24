@@ -6,60 +6,55 @@ interface StudioBackdropProps {
   mode: 'showcase' | 'play';
 }
 
-function getMotifElements(theme: StudioTheme, stroke: string) {
+function getMotifElements(theme: StudioTheme, stroke: string, strokeScale = 1) {
+  const sw = (n: number) => +(n * strokeScale).toFixed(2);
   switch (theme.id) {
     case 'birch':
-      // Minimal Nordic lattice & star diamond
       return (
         <>
-          <path d="M72 0 H0 V72" fill="none" stroke={stroke} strokeWidth="1" />
-          <path d="M36 12 L48 36 L36 60 L24 36 Z" fill="none" stroke={stroke} strokeWidth="0.9" />
-          <path d="M12 36 L36 24 L60 36 L36 48 Z" fill="none" stroke={stroke} strokeWidth="0.9" />
+          <path d="M72 0 H0 V72" fill="none" stroke={stroke} strokeWidth={sw(1)} />
+          <path d="M36 12 L48 36 L36 60 L24 36 Z" fill="none" stroke={stroke} strokeWidth={sw(0.9)} />
+          <path d="M12 36 L36 24 L60 36 L36 48 Z" fill="none" stroke={stroke} strokeWidth={sw(0.9)} />
         </>
       );
     case 'olive':
-      // Minimal stepped geometric cross (Chakana hint)
       return (
         <>
-          <path d="M72 0 H0 V72" fill="none" stroke={stroke} strokeWidth="0.9" />
+          <path d="M72 0 H0 V72" fill="none" stroke={stroke} strokeWidth={sw(0.9)} />
           <path
             d="M28 18 H44 V28 H54 V44 H44 V54 H28 V44 H18 V28 H28 Z"
             fill="none"
             stroke={stroke}
-            strokeWidth="0.9"
+            strokeWidth={sw(0.9)}
           />
         </>
       );
     case 'pomegranate':
-      // Delicate arch grid
       return (
         <>
-          <path d="M72 0 H0 V72" fill="none" stroke={stroke} strokeWidth="0.9" />
-          <path d="M12 72 V36 A24 24 0 0 1 60 36 V72" fill="none" stroke={stroke} strokeWidth="0.9" />
+          <path d="M72 0 H0 V72" fill="none" stroke={stroke} strokeWidth={sw(0.9)} />
+          <path d="M12 72 V36 A24 24 0 0 1 60 36 V72" fill="none" stroke={stroke} strokeWidth={sw(0.9)} />
         </>
       );
     case 'carrara':
-      // Architectural marble inlay diamond grid
       return (
         <>
-          <path d="M36 0 L72 36 L36 72 L0 36 Z" fill="none" stroke={stroke} strokeWidth="0.9" />
-          <circle cx="36" cy="36" r="4" fill="none" stroke={stroke} strokeWidth="0.8" />
+          <path d="M36 0 L72 36 L36 72 L0 36 Z" fill="none" stroke={stroke} strokeWidth={sw(0.9)} />
+          <circle cx="36" cy="36" r="4" fill="none" stroke={stroke} strokeWidth={sw(0.8)} />
         </>
       );
     case 'cedar':
-      // Minimal woven band lines
       return (
         <>
-          <path d="M72 0 H0 V72" fill="none" stroke={stroke} strokeWidth="0.9" />
-          <path d="M0 36 H72 M36 0 V72" fill="none" stroke={stroke} strokeWidth="0.7" />
-          <rect x="26" y="26" width="20" height="20" fill="none" stroke={stroke} strokeWidth="0.9" />
+          <path d="M72 0 H0 V72" fill="none" stroke={stroke} strokeWidth={sw(0.9)} />
+          <path d="M0 36 H72 M36 0 V72" fill="none" stroke={stroke} strokeWidth={sw(0.7)} />
+          <rect x="26" y="26" width="20" height="20" fill="none" stroke={stroke} strokeWidth={sw(0.9)} />
         </>
       );
     case 'night':
-      // Soft Moroccan zellige 8-point geometric outline
       return (
         <>
-          <rect x="20" y="20" width="32" height="32" fill="none" stroke={stroke} strokeWidth="0.9" />
+          <rect x="20" y="20" width="32" height="32" fill="none" stroke={stroke} strokeWidth={sw(0.9)} />
           <rect
             x="20"
             y="20"
@@ -68,76 +63,80 @@ function getMotifElements(theme: StudioTheme, stroke: string) {
             transform="rotate(45 36 36)"
             fill="none"
             stroke={stroke}
-            strokeWidth="0.9"
+            strokeWidth={sw(0.9)}
           />
         </>
       );
     case 'velvet':
-      // Fine guilloche diamond oval
       return (
         <>
-          <path d="M36 0 L72 36 L36 72 L0 36 Z" fill="none" stroke={stroke} strokeWidth="0.9" />
-          <ellipse cx="36" cy="36" rx="14" ry="20" fill="none" stroke={stroke} strokeWidth="0.75" />
+          <path d="M36 0 L72 36 L36 72 L0 36 Z" fill="none" stroke={stroke} strokeWidth={sw(0.9)} />
+          <ellipse cx="36" cy="36" rx="14" ry="20" fill="none" stroke={stroke} strokeWidth={sw(0.75)} />
         </>
       );
     case 'slate':
-      // Calm Japanese seigaiha concentric arcs
       return (
         <>
-          <circle cx="36" cy="72" r="24" fill="none" stroke={stroke} strokeWidth="0.85" />
-          <circle cx="36" cy="72" r="14" fill="none" stroke={stroke} strokeWidth="0.85" />
-          <circle cx="0" cy="36" r="24" fill="none" stroke={stroke} strokeWidth="0.85" />
-          <circle cx="72" cy="36" r="24" fill="none" stroke={stroke} strokeWidth="0.85" />
+          <circle cx="36" cy="72" r="24" fill="none" stroke={stroke} strokeWidth={sw(0.85)} />
+          <circle cx="36" cy="72" r="14" fill="none" stroke={stroke} strokeWidth={sw(0.85)} />
+          <circle cx="0" cy="36" r="24" fill="none" stroke={stroke} strokeWidth={sw(0.85)} />
+          <circle cx="72" cy="36" r="24" fill="none" stroke={stroke} strokeWidth={sw(0.85)} />
         </>
       );
     case 'obsidian':
-      // Minimal angular fret frame
       return (
         <>
-          <path d="M0 0 H72 V72 H0 Z" fill="none" stroke={stroke} strokeWidth="0.85" />
-          <path d="M18 54 V18 H54 V46 H26 V30 H42" fill="none" stroke={stroke} strokeWidth="0.9" />
+          <path d="M0 0 H72 V72 H0 Z" fill="none" stroke={stroke} strokeWidth={sw(0.85)} />
+          <path d="M18 54 V18 H54 V46 H26 V30 H42" fill="none" stroke={stroke} strokeWidth={sw(0.9)} />
         </>
       );
     case 'sapphire':
-      // Octagonal tile outline
       return (
         <>
           <path
             d="M24 6 H48 L66 24 V48 L48 66 H24 L6 48 V24 Z"
             fill="none"
             stroke={stroke}
-            strokeWidth="0.9"
+            strokeWidth={sw(0.9)}
           />
-          <circle cx="36" cy="36" r="8" fill="none" stroke={stroke} strokeWidth="0.75" />
+          <circle cx="36" cy="36" r="8" fill="none" stroke={stroke} strokeWidth={sw(0.75)} />
         </>
       );
     case 'walnut':
     default:
-      // Quiet-luxury Pentamus architectural drafting grid + chevron corner ticks
       return (
         <>
-          <path d="M64 0 H0 V64" fill="none" stroke={stroke} strokeWidth="1" />
-          <path d="M0 10 L10 0 M54 64 L64 54" fill="none" stroke={stroke} strokeWidth="0.85" />
-          <path d="M28 32 H36 M32 28 V36" fill="none" stroke={stroke} strokeWidth="0.85" />
+          <path d="M64 0 H0 V64" fill="none" stroke={stroke} strokeWidth={sw(1)} />
+          <path d="M0 10 L10 0 M54 64 L64 54" fill="none" stroke={stroke} strokeWidth={sw(0.85)} />
+          <path d="M28 32 H36 M32 28 V36" fill="none" stroke={stroke} strokeWidth={sw(0.85)} />
         </>
       );
   }
 }
 
 /**
- * Calm, grounded quiet-luxury architectural workshop backdrop:
- * - Warm studio wall tone with two soft directional radial lamps
- * - Center-masked pure vector geometric motif (opacity 0.13–0.22) so the center board breathes cleanly
+ * Dual-layer world-heritage architectural workshop backdrop:
+ * - 4-edge radial wall washes tinted by theme `sliderFrom` / `swatchAccent`
+ * - Pass 1 (blurred glow halo): `strokeWidth * 2.4`, blur(3.6px dark / 2.8px light)
+ * - Pass 2 (crisp engraved motif): clean architectural line work
+ * - Center readability mask: smooth radial ramp `0.06 -> 0.48 -> 0.92`
  */
 export function StudioBackdrop({ theme, mode }: StudioBackdropProps) {
   const uid = useId().replace(/:/g, '');
-  const patId = `studio-motif-${uid}`;
+  const glowPatId = `studio-glow-${uid}`;
+  const linePatId = `studio-line-${uid}`;
   const maskGradId = `studio-mask-grad-${uid}`;
   const maskId = `studio-mask-${uid}`;
 
-  const strokeColor = theme.isDark ? 'rgba(255, 240, 214, 0.72)' : 'rgba(92, 68, 44, 0.72)';
+  const strokeColor = theme.isDark ? 'rgba(255, 240, 214, 0.85)' : 'rgba(92, 68, 44, 0.85)';
+  const haloColor = theme.isDark ? theme.sliderFrom : theme.swatchAccent;
   const tileSize = theme.id === 'walnut' ? 64 : 72;
-  const motifOpacity = mode === 'showcase' ? 0.2 : 0.16;
+
+  const haloOpacity =
+    mode === 'showcase' ? (theme.isDark ? 0.3 : 0.18) : theme.isDark ? 0.22 : 0.13;
+  const lineOpacity =
+    mode === 'showcase' ? (theme.isDark ? 0.22 : 0.19) : theme.isDark ? 0.17 : 0.13;
+  const haloBlur = theme.isDark ? 'blur(3.6px)' : 'blur(2.8px)';
 
   return (
     <div
@@ -146,8 +145,10 @@ export function StudioBackdrop({ theme, mode }: StudioBackdropProps) {
       style={{
         backgroundColor: theme.studioBg,
         backgroundImage: `
-          radial-gradient(ellipse 72% 58% at 16% 6%, ${theme.glowFill} 0%, transparent 66%),
-          radial-gradient(ellipse 68% 60% at 86% 90%, ${theme.glowWarm} 0%, transparent 72%)
+          radial-gradient(ellipse 68% 48% at 14% 4%, color-mix(in srgb, ${theme.sliderFrom} ${theme.isDark ? '14%' : '20%'}, transparent) 0%, transparent 68%),
+          radial-gradient(ellipse 66% 48% at 88% 8%, color-mix(in srgb, ${theme.swatchAccent} ${theme.isDark ? '12%' : '14%'}, transparent) 0%, transparent 66%),
+          radial-gradient(ellipse 64% 52% at 10% 94%, color-mix(in srgb, ${theme.swatchAccent} ${theme.isDark ? '11%' : '12%'}, transparent) 0%, transparent 68%),
+          radial-gradient(ellipse 70% 54% at 90% 92%, color-mix(in srgb, ${theme.sliderFrom} ${theme.isDark ? '15%' : '18%'}, transparent) 0%, transparent 70%)
         `,
       }}
     >
@@ -155,22 +156,36 @@ export function StudioBackdrop({ theme, mode }: StudioBackdropProps) {
         className="w-full h-full"
         xmlns="http://www.w3.org/2000/svg"
         preserveAspectRatio="xMidYMid slice"
-        opacity={motifOpacity}
       >
         <defs>
-          <pattern id={patId} width={tileSize} height={tileSize} patternUnits="userSpaceOnUse">
-            {getMotifElements(theme, strokeColor)}
+          <pattern id={glowPatId} width={tileSize} height={tileSize} patternUnits="userSpaceOnUse">
+            {getMotifElements(theme, haloColor, 2.4)}
           </pattern>
-          <radialGradient id={maskGradId} cx="50%" cy="50%" r="64%">
-            <stop offset="0%" stopColor="#000000" stopOpacity="0.18" />
-            <stop offset="42%" stopColor="#000000" stopOpacity="0.52" />
-            <stop offset="100%" stopColor="#FFFFFF" stopOpacity="1" />
+          <pattern id={linePatId} width={tileSize} height={tileSize} patternUnits="userSpaceOnUse">
+            {getMotifElements(theme, strokeColor, 1)}
+          </pattern>
+          <radialGradient id={maskGradId} cx="50%" cy="50%" r="68%">
+            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.06" />
+            <stop offset="48%" stopColor="#FFFFFF" stopOpacity="0.48" />
+            <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.92" />
           </radialGradient>
           <mask id={maskId}>
             <rect width="100%" height="100%" fill={`url(#${maskGradId})`} />
           </mask>
         </defs>
-        <rect width="100%" height="100%" fill={`url(#${patId})`} mask={`url(#${maskId})`} />
+
+        <g mask={`url(#${maskId})`}>
+          {/* Pass 1: Blurred glowing motif halo */}
+          <rect
+            width="100%"
+            height="100%"
+            fill={`url(#${glowPatId})`}
+            opacity={haloOpacity}
+            style={{ filter: haloBlur }}
+          />
+          {/* Pass 2: Crisp engraved architectural motif */}
+          <rect width="100%" height="100%" fill={`url(#${linePatId})`} opacity={lineOpacity} />
+        </g>
       </svg>
     </div>
   );

@@ -150,45 +150,45 @@ html[data-wood-theme='walnut'] {
 }
 
 html[data-wood-theme='olive'] {
-  --bg-canvas: #EBF0E6; --bg-panel: #F6F9F3; --bg-surface: #FFFFFF; --bg-subtle: #E4EBE0; --bg-board: #D4DFCD;
+  --bg-canvas: #EBF0E6; --bg-panel: #F6F9F3; --bg-surface: #FFFFFF; --bg-subtle: #E4EBE0; --bg-board: #273524;
   --studio-panel-bg: #F6F9F3; --studio-panel-surface: #FFFFFF; --studio-panel-border: rgba(34,62,40,0.13);
   --border-hairline: rgba(34,62,40,0.13); --text-primary: #162118; --text-secondary: #344737; --text-muted: #4B5E4E;
   --chassis-from: #8DA07B; --chassis-via: #6D825D; --chassis-to: #506243; --chassis-border: #AEC09C;
-  --cavity-bg: #D4DFCD; --cavity-border: #A0B396; --socket-bg: #E9F0E3;
-  --silhouette-fill: #263628; --silhouette-stroke: #182419;
+  --cavity-bg: #273524; --cavity-border: #182216; --socket-bg: #E9F0E3;
+  --silhouette-fill: #141D12; --silhouette-stroke: #A7BD93;
   --slider-from: #EBD18A; --slider-via: #B38B3C; --slider-to: #7D5E22;
   --glow-warm: rgba(134,166,114,0.16); --glow-fill: rgba(248,252,244,0.75);
 }
 
 html[data-wood-theme='pomegranate'] {
-  --bg-canvas: #FBECE9; --bg-panel: #FFF7F6; --bg-surface: #FFFFFF; --bg-subtle: #F7E1E0; --bg-board: #EED4D1;
+  --bg-canvas: #FBECE9; --bg-panel: #FFF7F6; --bg-surface: #FFFFFF; --bg-subtle: #F7E1E0; --bg-board: #421E23;
   --studio-panel-bg: #FFF7F6; --studio-panel-surface: #FFFFFF; --studio-panel-border: rgba(110,28,44,0.13);
   --border-hairline: rgba(110,28,44,0.13); --text-primary: #291216; --text-secondary: #583139; --text-muted: #784D56;
   --chassis-from: #CC6E74; --chassis-via: #AD4F58; --chassis-to: #883640; --chassis-border: #E5969B;
-  --cavity-bg: #EED4D1; --cavity-border: #CA9B9B; --socket-bg: #F7E7E5;
-  --silhouette-fill: #3D1D22; --silhouette-stroke: #281115;
+  --cavity-bg: #421E23; --cavity-border: #281115; --socket-bg: #F7E7E5;
+  --silhouette-fill: #220E12; --silhouette-stroke: #E0A3A8;
   --slider-from: #F0D796; --slider-via: #C6A04C; --slider-to: #8F6F27;
   --glow-warm: rgba(220,134,126,0.16); --glow-fill: rgba(255,246,242,0.76);
 }
 
 html[data-wood-theme='carrara'] {
-  --bg-canvas: #EEF3F7; --bg-panel: #F8FBFE; --bg-surface: #FFFFFF; --bg-subtle: #E4ECF3; --bg-board: #D6E0EA;
+  --bg-canvas: #EEF3F7; --bg-panel: #F8FBFE; --bg-surface: #FFFFFF; --bg-subtle: #E4ECF3; --bg-board: #243140;
   --studio-panel-bg: #F8FBFE; --studio-panel-surface: #FFFFFF; --studio-panel-border: rgba(24,52,82,0.12);
   --border-hairline: rgba(24,52,82,0.12); --text-primary: #131C26; --text-secondary: #344456; --text-muted: #4F6075;
   --chassis-from: #CBD6E2; --chassis-via: #AEBCCB; --chassis-to: #8C9CAE; --chassis-border: #E3ECF5;
-  --cavity-bg: #D6E0EA; --cavity-border: #A8B8C9; --socket-bg: #E8EFF6;
-  --silhouette-fill: #1E2D3D; --silhouette-stroke: #111B26;
+  --cavity-bg: #243140; --cavity-border: #151F2B; --socket-bg: #E8EFF6;
+  --silhouette-fill: #121A24; --silhouette-stroke: #9EB2C6;
   --slider-from: #EBD18A; --slider-via: #BA913E; --slider-to: #87651F;
   --glow-warm: rgba(130,174,214,0.15); --glow-fill: rgba(250,253,255,0.85);
 }
 
 html[data-wood-theme='cedar'] {
-  --bg-canvas: #FAF1E7; --bg-panel: #FEF9F4; --bg-surface: #FFFFFF; --bg-subtle: #F4E8DD; --bg-board: #EBD7C3;
+  --bg-canvas: #FAF1E7; --bg-panel: #FEF9F4; --bg-surface: #FFFFFF; --bg-subtle: #F4E8DD; --bg-board: #3D2416;
   --studio-panel-bg: #FEF9F4; --studio-panel-surface: #FFFFFF; --studio-panel-border: rgba(104,50,23,0.12);
   --border-hairline: rgba(104,50,23,0.12); --text-primary: #241812; --text-secondary: #573C2E; --text-muted: #7B5A49;
   --chassis-from: #D69464; --chassis-via: #B87648; --chassis-to: #94582F; --chassis-border: #E7AF84;
-  --cavity-bg: #EBD7C3; --cavity-border: #C8A689; --socket-bg: #F4E5D5;
-  --silhouette-fill: #3B2113; --silhouette-stroke: #24130A;
+  --cavity-bg: #3D2416; --cavity-border: #24140B; --socket-bg: #F4E5D5;
+  --silhouette-fill: #1E1008; --silhouette-stroke: #DFAD80;
   --slider-from: #F7CC8B; --slider-via: #CE8945; --slider-to: #945821;
   --glow-warm: rgba(224,152,92,0.17); --glow-fill: rgba(255,248,238,0.78);
 }
@@ -410,8 +410,8 @@ textarea {
 }
 
 @keyframes snapPulse {
-  0% { transform: scale(0.45); opacity: 0.95; }
-  100% { transform: scale(2.35); opacity: 0; }
+  0% { transform: scale(0.55); opacity: 0.9; }
+  100% { transform: scale(2.25); opacity: 0; }
 }
 .animate-snap-pulse {
   transform-box: fill-box;
@@ -429,16 +429,13 @@ textarea {
   animation: snapPulseOuter 520ms cubic-bezier(0.16, 1, 0.3, 1) 40ms forwards;
 }
 
-/* Weighted solid-hardwood "tık" settle into pocket (relative % safe in any SVG viewBox) */
+/* Heavy solid-hardwood "tok" settle into pocket with zero rubber bounce */
 @keyframes blockSettle {
   0% {
-    transform: translateY(-4.5%) scale(1.032);
+    transform: translateY(-0.14px) scale(1.04);
   }
-  42% {
-    transform: translateY(0.9%) scale(0.992);
-  }
-  74% {
-    transform: translateY(-0.3%) scale(1.003);
+  62% {
+    transform: translateY(0.025px) scale(0.992);
   }
   100% {
     transform: translateY(0) scale(1);
@@ -447,7 +444,7 @@ textarea {
 .animate-block-settle {
   transform-box: fill-box;
   transform-origin: center;
-  animation: blockSettle 230ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: blockSettle 260ms cubic-bezier(0.32, 0, 0.28, 1) both;
 }
 
 /* Weighted damped 45° rotation & flip inertia around exact SVG centroid */

@@ -31,7 +31,7 @@ const BACKUP_KEY = 'harf_tangrami_save_corrupt_backup';
 const DEFAULT_SAVE: SaveState = {
   starsByPuzzle: {},
   unlockedByLetter: { T: 1 },
-  theme: 'dark',
+  theme: 'light',
   soundEnabled: true,
   woodTheme: DEFAULT_WOOD_THEME,
   materialPalette: DEFAULT_MATERIAL_PALETTE,

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Maximize2, Minimize2, Moon, Play, Sun, Volume2, VolumeX } from 'lucide-react';
 import { useFullscreen } from '../game/fullscreen';
-import { polygonToSvgPath } from '../game/geometry';
 import { T_PIECES } from '../game/pieces';
 import {
   MaterialPaletteId,
