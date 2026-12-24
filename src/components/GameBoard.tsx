@@ -26,11 +26,11 @@ import {
   Point2D,
   getBoundingBox,
   getLocalCentroid,
-  getSymmetryAxesSegments,
   normalizeAngle,
   polygonToSvgPath,
   transformPolygonNum,
 } from '../game/geometry';
+import { outsetPolygon } from '../game/pieceVisual';
 import { DIFFICULTY_LABEL } from '../game/pieces';
 import { getLetterPiecesById } from '../game/letterPieces';
 import { PuzzleDef } from '../game/puzzlesT';
@@ -266,7 +266,7 @@ function createBottomTrayLayout(puzzle: PuzzleDef, pieces: readonly PieceDef[]):
     curY += rowHeight + gapY;
   }
 
-  const minY = puzzle.bbox.minY - 0.35;
+  const minY = puzzle.bbox.minY - 0.44;
   const maxY = curY + 0.05;
   return {
     placements,
@@ -1357,10 +1357,30 @@ export function GameBoard({
     return () => window.removeEventListener('resize', updateSize);
   }, []);
 
-  const silPath = useMemo(() => polygonToSvgPath(puzzle.silhouette), [puzzle.silhouette]);
-  const symmetryAxes = useMemo(() => getSymmetryAxesSegments(puzzle.silhouette), [puzzle.silhouette]);
+  const pocketPath = useMemo(
+    () => polygonToSvgPath(outsetPolygon(puzzle.silhouette, 0.12)),
+    [puzzle.silhouette]
+  );
+  const pocketRimPath = useMemo(
+    () => polygonToSvgPath(outsetPolygon(puzzle.silhouette, 0.135)),
+    [puzzle.silhouette]
+  );
   const fillPct = Math.min(100, Math.round(coverage.coverage * 100));
   const ovfPct = Math.min(100, Math.round(coverage.overflow * 100));
+
+  const hasPieceInPocket = useMemo(() => {
+    return activePlacements.some((p) => {
+      const piece = pieceMap[p.pieceId];
+      if (!piece) return false;
+      const c = getWorldCentroid(p, pieceMap);
+      return (
+        c.x >= puzzle.bbox.minX - 0.35 &&
+        c.x <= puzzle.bbox.maxX + 0.35 &&
+        c.y >= puzzle.bbox.minY - 0.35 &&
+        c.y <= puzzle.bbox.maxY + 0.35
+      );
+    });
+  }, [activePlacements, pieceMap, puzzle.bbox]);
 
   const gridDots = useMemo(() => {
     if (puzzle.hideInnerGrid) return [];
@@ -1621,7 +1641,7 @@ export function GameBoard({
             />
 
             <clipPath id={`sil-clip-${svgId}`}>
-              <path d={silPath} />
+              <path d={pocketPath} />
             </clipPath>
 
             <linearGradient id={`brass-bar-${svgId}`} x1="0%" y1="0%" x2="100%" y2="0%">
@@ -1641,10 +1661,10 @@ export function GameBoard({
               pointerEvents="none"
             />
 
-            {/* Softly milled 6-layer carved target pocket (yuva) with unmistakable refined inlaid rim */}
+            {/* Softly milled 6-layer carved target pocket (yuva): 0.12 dışa genişletilmiş eşit nefes payı */}
             {/* 1. Outer milled recess shoulder shadow grounding pocket in solid walnut */}
             <path
-              d={silPath}
+              d={pocketPath}
               fill="none"
               stroke={lockGlow ? studioTheme.sliderFrom : '#060301'}
               strokeWidth={lockGlow ? 0.068 : 0.09}
@@ -1654,37 +1674,38 @@ export function GameBoard({
             />
             {/* 2. Deep espresso pocket bottom floor */}
             <path
-              d={silPath}
+              d={pocketPath}
               fill="var(--silhouette-fill)"
               stroke="none"
             />
             {/* 3. Subtle dark grain etched on bottom of pocket */}
             <path
-              d={silPath}
+              d={pocketPath}
               fill={`url(#board-${svgId}-cavity-grain)`}
               opacity={0.78}
               pointerEvents="none"
             />
             {/* 4. Soft recessed inner wall depth shadow carved inside top-left edges */}
             <path
-              d={silPath}
+              d={pocketPath}
               fill="#000000"
               filter={`url(#board-${svgId}-pocket-depth)`}
               pointerEvents="none"
             />
             {/* 4b. Balanced concave corner Ambient Occlusion */}
             <path
-              d={silPath}
+              d={pocketPath}
               fill="#000000"
               filter={`url(#board-${svgId}-pocket-ao)`}
               pointerEvents="none"
             />
             {/* 5. Primary crisp CNC milled rim edge (unmistakable champagne/brass frame line) */}
             <path
-              d={silPath}
+              d={pocketRimPath}
               fill="none"
+              paintOrder="stroke"
               stroke={lockGlow ? studioTheme.sliderFrom : `url(#board-${svgId}-pocket-rim)`}
-              strokeWidth={lockGlow ? 0.056 : 0.044}
+              strokeWidth={0.056}
               strokeLinejoin="round"
               strokeOpacity={lockGlow ? 1 : 0.96}
               pointerEvents="none"
@@ -1693,7 +1714,7 @@ export function GameBoard({
             {/* 6. Whisper-fine outer brass inlay hairline locking the silhouette boundary sharply */}
             {!lockGlow && (
               <path
-                d={silPath}
+                d={pocketRimPath}
                 fill="none"
                 stroke={darkCavity ? '#ECD49B' : '#2C3E50'}
                 strokeWidth={0.015}
@@ -1704,17 +1725,24 @@ export function GameBoard({
               />
             )}
 
-            {/* Very quiet half-unit drafting dots (hidden on Uzman & Efsane) */}
+            {/* Very quiet half-unit drafting dots — smoothly hide as soon as any piece enters pocket */}
             {!puzzle.hideInnerGrid && (
-              <g clipPath={`url(#sil-clip-${svgId})`} pointerEvents="none">
+              <g
+                clipPath={`url(#sil-clip-${svgId})`}
+                pointerEvents="none"
+                style={{
+                  opacity: hasPieceInPocket ? 0 : 1,
+                  transition: 'opacity 180ms ease',
+                }}
+              >
                 {gridDots.map((pt, i) => (
                   <circle
                     key={i}
                     cx={pt.x}
                     cy={pt.y}
-                    r={0.024}
+                    r={0.022}
                     fill="#FFF2D6"
-                    fillOpacity={0.115}
+                    fillOpacity={0.095}
                   />
                 ))}
               </g>
@@ -1800,100 +1828,176 @@ export function GameBoard({
               </g>
             )}
 
-            {/* Solid matte hardwood tangram pieces */}
-            {order.map((id) => {
-              if (initialLayout.mode === 'shelves' && trayIds.has(id)) return null;
-              const placement = placements.find((p) => p.pieceId === id);
-              if (!placement) return null;
-              const piece = pieceMap[id];
-              if (!piece) return null;
-              const poly = getPlacementPolygonNum(placement, pieceMap);
-              const toneIdx = getPieceToneSlot(piece);
-              const tone = tones[toneIdx];
-              const isSelected = selectedId === id;
-              const isDragging = draggingId === id;
+            {/* Global 3-katmanlı render: tüm yuvalı/bekleyen parçaların gölgeleri -> 3B duvarları -> üst yüzleri.
+                Böylece son bırakılan veya seçili olan taş asla komşusunun üstüne çıkıp yüzüyor gibi görünmez. */}
+            {(() => {
+              const boardPieces = order
+                .map((id) => {
+                  if (initialLayout.mode === 'shelves' && trayIds.has(id)) return null;
+                  const placement = placements.find((p) => p.pieceId === id);
+                  if (!placement) return null;
+                  const piece = pieceMap[id];
+                  if (!piece) return null;
+                  const poly = getPlacementPolygonNum(placement, pieceMap);
+                  const toneIdx = getPieceToneSlot(piece);
+                  const tone = tones[toneIdx];
+                  const isSelected = selectedId === id;
+                  const isDragging = draggingId === id;
+                  const c = getLocalCentroid(poly);
+                  const inPocket =
+                    c.x >= puzzle.bbox.minX - 0.25 &&
+                    c.x <= puzzle.bbox.maxX + 0.25 &&
+                    c.y >= puzzle.bbox.minY - 0.25 &&
+                    c.y <= puzzle.bbox.maxY + 0.25;
+                  const pieceState: 'seated' | 'rest' | 'selected' | 'dragging' = isDragging
+                    ? 'dragging'
+                    : isSelected
+                      ? 'selected'
+                      : inPocket
+                        ? 'seated'
+                        : 'rest';
+                  const baseOutline = getPieceOutlineColor(tone, darkCavity);
+                  const grainTransform = `translate(${placement.x} ${placement.y}) rotate(${placement.rotation}) ${placement.flipped ? 'scale(-1 1)' : ''}`;
+                  const nx = Math.max(0, Math.min(1, (c.x - viewBox.minX) / Math.max(0.001, viewBox.width)));
+                  const ny = Math.max(0, Math.min(1, (c.y - viewBox.minY) / Math.max(0.001, viewBox.height)));
+                  const lampIntensity = Math.max(0.12, Math.min(1, 1 - (nx * 0.58 + ny * 0.42)));
 
-              const c = getLocalCentroid(poly);
-              const inPocket =
-                c.x >= puzzle.bbox.minX - 0.25 &&
-                c.x <= puzzle.bbox.maxX + 0.25 &&
-                c.y >= puzzle.bbox.minY - 0.25 &&
-                c.y <= puzzle.bbox.maxY + 0.25;
+                  return {
+                    id,
+                    piece,
+                    poly,
+                    toneIdx,
+                    tone,
+                    isDragging,
+                    inPocket,
+                    pieceState,
+                    baseOutline,
+                    grainTransform,
+                    c,
+                    lampIntensity,
+                  };
+                })
+                .filter((item): item is NonNullable<typeof item> => item !== null);
 
-              const pieceState: 'seated' | 'rest' | 'selected' | 'dragging' = isDragging
-                ? 'dragging'
-                : isSelected
-                  ? 'selected'
-                  : inPocket
-                    ? 'seated'
-                    : 'rest';
-
-              const baseOutline = getPieceOutlineColor(tone, darkCavity);
-              const grainTransform = `translate(${placement.x} ${placement.y}) rotate(${placement.rotation}) ${placement.flipped ? 'scale(-1 1)' : ''}`;
-              const visualScale = 1;
-              const nx = Math.max(0, Math.min(1, (c.x - viewBox.minX) / Math.max(0.001, viewBox.width)));
-              const ny = Math.max(0, Math.min(1, (c.y - viewBox.minY) / Math.max(0.001, viewBox.height)));
-              const lampIntensity = Math.max(0.12, Math.min(1, 1 - (nx * 0.58 + ny * 0.42)));
+              const grounded = boardPieces.filter((p) => !p.isDragging);
+              const dragged = boardPieces.find((p) => p.isDragging);
 
               return (
-                <WoodenPiece
-                  key={id}
-                  id={id}
-                  clipId={`pc-${svgId}-${id}`}
-                  idPrefix={`board-${svgId}`}
-                  toneIdx={toneIdx}
-                  tone={tone}
-                  vertices={poly}
-                  localVertices={piece.vertices}
-                  grainTransform={grainTransform}
-                  state={pieceState}
-                  flush={inPocket && !isDragging}
-                  settleKey={settleEvent?.pieceId === id ? settleEvent.key : undefined}
-                  impulse={transformImpulse?.pieceId === id ? transformImpulse : null}
-                  lampIntensity={lampIntensity}
-                  unifiedPlaque={lockGlow}
-                  visualScale={visualScale}
-                  scaleCenter={c}
-                  accentStroke={studioTheme.sliderFrom}
-                  baseOutline={baseOutline}
-                  onPointerDown={(e) => handlePiecePointerDown(id, e)}
-                />
-              );
-            })}
-
-            {/* Unified oiled-wood plaque finale: jewelry-fine gold kintsugi symmetry wire */}
-            {lockGlow && symmetryAxes.length > 0 && (
-              <g pointerEvents="none" clipPath={`url(#sil-clip-${svgId})`}>
-                {symmetryAxes.map((seg, i) => (
-                  <g key={`kintsugi-${i}`}>
-                    <line
-                      x1={seg.x1}
-                      y1={seg.y1}
-                      x2={seg.x2}
-                      y2={seg.y2}
-                      pathLength={100}
-                      stroke="#140C07"
-                      strokeOpacity={0.42}
-                      strokeWidth={0.058}
-                      strokeLinecap="round"
-                      className="animate-kintsugi-seam"
-                    />
-                    <line
-                      x1={seg.x1}
-                      y1={seg.y1}
-                      x2={seg.x2}
-                      y2={seg.y2}
-                      pathLength={100}
-                      stroke={studioTheme.sliderFrom}
-                      strokeOpacity={0.95}
-                      strokeWidth={0.026}
-                      strokeLinecap="round"
-                      className="animate-kintsugi-seam"
-                    />
+                <>
+                  {/* Pass 1: Zemin temas gölgeleri (hiçbir komşu üst yüzeyin üzerine düşmez) */}
+                  <g pointerEvents="none">
+                    {grounded.map((item) => (
+                      <WoodenPiece
+                        key={`sh-${item.id}`}
+                        id={item.id}
+                        clipId={`pc-${svgId}-${item.id}`}
+                        idPrefix={`board-${svgId}`}
+                        toneIdx={item.toneIdx}
+                        tone={item.tone}
+                        vertices={item.poly}
+                        localVertices={item.piece.vertices}
+                        grainTransform={item.grainTransform}
+                        state={item.pieceState}
+                        flush={item.inPocket}
+                        layer="shadow"
+                        settleKey={settleEvent?.pieceId === item.id ? settleEvent.key : undefined}
+                        impulse={transformImpulse?.pieceId === item.id ? transformImpulse : null}
+                        lampIntensity={item.lampIntensity}
+                        unifiedPlaque={lockGlow}
+                        visualScale={1}
+                        scaleCenter={item.c}
+                        accentStroke={studioTheme.sliderFrom}
+                        baseOutline={item.baseOutline}
+                        interactive={false}
+                      />
+                    ))}
                   </g>
-                ))}
-              </g>
-            )}
+
+                  {/* Pass 2: 3B yan kalınlık duvarları (üst yüzeylerin altında) */}
+                  <g pointerEvents="none">
+                    {grounded.map((item) => (
+                      <WoodenPiece
+                        key={`wl-${item.id}`}
+                        id={item.id}
+                        clipId={`pc-${svgId}-${item.id}`}
+                        idPrefix={`board-${svgId}`}
+                        toneIdx={item.toneIdx}
+                        tone={item.tone}
+                        vertices={item.poly}
+                        localVertices={item.piece.vertices}
+                        grainTransform={item.grainTransform}
+                        state={item.pieceState}
+                        flush={item.inPocket}
+                        layer="walls"
+                        settleKey={settleEvent?.pieceId === item.id ? settleEvent.key : undefined}
+                        impulse={transformImpulse?.pieceId === item.id ? transformImpulse : null}
+                        lampIntensity={item.lampIntensity}
+                        unifiedPlaque={lockGlow}
+                        visualScale={1}
+                        scaleCenter={item.c}
+                        accentStroke={studioTheme.sliderFrom}
+                        baseOutline={item.baseOutline}
+                        interactive={false}
+                      />
+                    ))}
+                  </g>
+
+                  {/* Pass 3: Aynı zemin yüksekliğindeki üst yüzeyler ve damar dokusu */}
+                  <g>
+                    {grounded.map((item) => (
+                      <WoodenPiece
+                        key={`fc-${item.id}`}
+                        id={item.id}
+                        clipId={`pc-${svgId}-${item.id}`}
+                        idPrefix={`board-${svgId}`}
+                        toneIdx={item.toneIdx}
+                        tone={item.tone}
+                        vertices={item.poly}
+                        localVertices={item.piece.vertices}
+                        grainTransform={item.grainTransform}
+                        state={item.pieceState}
+                        flush={item.inPocket}
+                        layer="top"
+                        settleKey={settleEvent?.pieceId === item.id ? settleEvent.key : undefined}
+                        impulse={transformImpulse?.pieceId === item.id ? transformImpulse : null}
+                        lampIntensity={item.lampIntensity}
+                        unifiedPlaque={lockGlow}
+                        visualScale={1}
+                        scaleCenter={item.c}
+                        accentStroke={studioTheme.sliderFrom}
+                        baseOutline={item.baseOutline}
+                        onPointerDown={(e) => handlePiecePointerDown(item.id, e)}
+                      />
+                    ))}
+                  </g>
+
+                  {/* Pass 4: Yalnızca elde sürüklenen parça tüm taşların üzerinde havalanır */}
+                  {dragged && (
+                    <WoodenPiece
+                      key={`dr-${dragged.id}`}
+                      id={dragged.id}
+                      clipId={`pc-${svgId}-${dragged.id}`}
+                      idPrefix={`board-${svgId}`}
+                      toneIdx={dragged.toneIdx}
+                      tone={dragged.tone}
+                      vertices={dragged.poly}
+                      localVertices={dragged.piece.vertices}
+                      grainTransform={dragged.grainTransform}
+                      state="dragging"
+                      flush={false}
+                      layer="all"
+                      lampIntensity={dragged.lampIntensity}
+                      unifiedPlaque={lockGlow}
+                      visualScale={1}
+                      scaleCenter={dragged.c}
+                      accentStroke={studioTheme.sliderFrom}
+                      baseOutline={dragged.baseOutline}
+                      onPointerDown={(e) => handlePiecePointerDown(dragged.id, e)}
+                    />
+                  )}
+                </>
+              );
+            })()}
 
             {/* Neutral warm wood contact ring (zero-spoiler, 380ms) */}
             {snapFeedback && (

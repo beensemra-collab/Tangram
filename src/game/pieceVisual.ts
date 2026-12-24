@@ -72,7 +72,9 @@ export function insetPolygon(vertices: readonly Point2D[], inset: number): Point
     });
   }
 
-  const maxMiter = safeInset * 2.45;
+  // 45° interior angle requires miter = 1 / sin(22.5°) ≈ 2.6131.
+  // Keeping maxMiter at 2.68 preserves exact parallel edges at 45° tips while clamping ultra-thin spikes.
+  const maxMiter = safeInset * 2.68;
   const out: Point2D[] = [];
   for (let i = 0; i < n; i++) {
     const l1 = lines[(i - 1 + n) % n];
@@ -118,8 +120,83 @@ export function insetPolygon(vertices: readonly Point2D[], inset: number): Point
 }
 
 /**
- * Generates a smooth SVG path string with subtly filleted quadratic corners
- * mimicking kiln-glazed ceramic tiles or hand-sanded hardwood edges.
+ * Offsets every edge of a simple polygon outward by `outset` units so the
+ * carved board pocket leaves uniform breathing room around all four edges
+ * (including bottom/right 3D side walls).
+ */
+export function outsetPolygon(vertices: readonly Point2D[], outset: number): Point2D[] {
+  const n = vertices.length;
+  if (n < 3 || outset <= 0) return vertices.map((v) => ({ ...v }));
+
+  const area = signedArea(vertices);
+  if (Math.abs(area) < 1e-6) return vertices.map((v) => ({ ...v }));
+
+  const dir = area >= 0 ? 1 : -1;
+  const lines: { px: number; py: number; dx: number; dy: number; nx: number; ny: number }[] = [];
+
+  for (let i = 0; i < n; i++) {
+    const a = vertices[i];
+    const b = vertices[(i + 1) % n];
+    const ex = b.x - a.x;
+    const ey = b.y - a.y;
+    const len = Math.hypot(ex, ey);
+    if (len < 1e-6) {
+      lines.push({ px: a.x, py: a.y, dx: 1, dy: 0, nx: 0, ny: 0 });
+      continue;
+    }
+    const dx = ex / len;
+    const dy = ey / len;
+    // Outward normal is opposite of insetPolygon's inward normal
+    const nx = (dir * ey) / len;
+    const ny = (-dir * ex) / len;
+    lines.push({
+      px: a.x + nx * outset,
+      py: a.y + ny * outset,
+      dx,
+      dy,
+      nx,
+      ny,
+    });
+  }
+
+  const maxMiter = outset * 2.68;
+  const out: Point2D[] = [];
+  for (let i = 0; i < n; i++) {
+    const l1 = lines[(i - 1 + n) % n];
+    const l2 = lines[i];
+    const v = vertices[i];
+    const det = l1.dx * l2.dy - l1.dy * l2.dx;
+    if (Math.abs(det) < 1e-5) {
+      out.push({ x: v.x + (l1.nx + l2.nx) * 0.5 * outset, y: v.y + (l1.ny + l2.ny) * 0.5 * outset });
+      continue;
+    }
+    const rx = l2.px - l1.px;
+    const ry = l2.py - l1.py;
+    const t = (rx * l2.dy - ry * l2.dx) / det;
+    let ix = l1.px + l1.dx * t;
+    let iy = l1.py + l1.dy * t;
+
+    const shift = Math.hypot(ix - v.x, iy - v.y);
+    if (shift > maxMiter) {
+      const scale = maxMiter / shift;
+      ix = v.x + (ix - v.x) * scale;
+      iy = v.y + (iy - v.y) * scale;
+    }
+    out.push({ x: ix, y: iy });
+  }
+
+  const outArea = signedArea(out);
+  if (outArea * area <= 0 || Math.abs(outArea) < Math.abs(area)) {
+    return vertices.map((v) => ({ ...v }));
+  }
+
+  return out;
+}
+
+/**
+ * Generates a smooth SVG path string with subtly filleted quadratic corners.
+ * Scales corner fillet radius by both neighbor edge length and interior angle
+ * so 45-degree acute tangram tips stay crisp without needle distortion or gaps.
  */
 export function roundedPolygonSvgPath(vertices: readonly Point2D[], cornerRadius: number): string {
   const n = vertices.length;
@@ -146,18 +223,32 @@ export function roundedPolygonSvgPath(vertices: readonly Point2D[], cornerRadius
     const v2y = next.y - curr.y;
     const len2 = Math.hypot(v2x, v2y);
 
-    const maxR = Math.min(len1, len2) * 0.34;
-    const r = Math.min(cornerRadius, maxR);
-
-    if (len1 < 1e-5 || len2 < 1e-5 || r < 1e-4) {
+    if (len1 < 1e-5 || len2 < 1e-5) {
       parts.push(`${i === 0 ? 'M' : 'L'}${curr.x.toFixed(4)} ${curr.y.toFixed(4)}`);
       continue;
     }
 
-    const sx = curr.x + (v1x / len1) * r;
-    const sy = curr.y + (v1y / len1) * r;
-    const ex = curr.x + (v2x / len2) * r;
-    const ey = curr.y + (v2y / len2) * r;
+    const ux1 = v1x / len1;
+    const uy1 = v1y / len1;
+    const ux2 = v2x / len2;
+    const uy2 = v2y / len2;
+    const dot = Math.max(-1, Math.min(1, ux1 * ux2 + uy1 * uy2));
+    const halfAngle = Math.acos(dot) * 0.5;
+    // Acute 45° corners get ~0.54x corner trim distance so sharp tips stay true and aligned
+    const angleFactor = Math.max(0.28, Math.min(1.08, Math.sin(halfAngle) / Math.SQRT1_2));
+
+    const maxR = Math.min(len1, len2) * 0.22;
+    const r = Math.min(cornerRadius * angleFactor, maxR);
+
+    if (r < 1e-4) {
+      parts.push(`${i === 0 ? 'M' : 'L'}${curr.x.toFixed(4)} ${curr.y.toFixed(4)}`);
+      continue;
+    }
+
+    const sx = curr.x + ux1 * r;
+    const sy = curr.y + uy1 * r;
+    const ex = curr.x + ux2 * r;
+    const ey = curr.y + uy2 * r;
 
     parts.push(`${i === 0 ? 'M' : 'L'}${sx.toFixed(4)} ${sy.toFixed(4)}`);
     parts.push(`Q${curr.x.toFixed(4)} ${curr.y.toFixed(4)} ${ex.toFixed(4)} ${ey.toFixed(4)}`);

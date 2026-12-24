@@ -14,6 +14,7 @@ interface WoodenPieceProps {
   grainTransform?: string;
   state?: 'seated' | 'rest' | 'selected' | 'dragging';
   flush?: boolean;
+  layer?: 'shadow' | 'walls' | 'top' | 'all';
   settleKey?: number;
   impulse?: { kind: 'rot-cw' | 'rot-ccw' | 'flip'; key: number } | null;
   lampIntensity?: number;
@@ -102,6 +103,7 @@ export function WoodenPiece({
   grainTransform,
   state = 'rest',
   flush = false,
+  layer = 'all',
   settleKey,
   impulse = null,
   lampIntensity = 0.72,
@@ -120,11 +122,10 @@ export function WoodenPiece({
   const isHighlighted = state === 'selected' || state === 'dragging';
 
   // ALTIN ORAN DERZ BOŞLUĞU:
-  // Her kenar kendi hücresinden eşit içeri çekilir -> iki taş arasında ~0.076 koyu gölge kanalı,
-  // tahta kenarı ile taş arasında ~0.038 nefes alan marquetry çizgisi.
-  const visualInset = isSeated ? 0.038 : 0.032;
-  // Keskin Tangram karakterini bozmadan elde hafif zımparalanmış ahşap pahı
-  const cornerRadius = isSeated ? 0.034 : 0.032;
+  // Her kenar kendi hücresinden eşit içeri çekilir -> iki taş arasında ~0.066 koyu gölge kanalı.
+  const visualInset = isSeated ? 0.033 : 0.03;
+  // Dar 45° uçları ezmeden elde hafif zımparalanmış ahşap pahı
+  const cornerRadius = isSeated ? 0.024 : 0.022;
 
   const { fullPath, tilePath, insetVerts, localTilePath } = useMemo(() => {
     const iv = insetPolygon(vertices, visualInset);
@@ -137,14 +138,10 @@ export function WoodenPiece({
     };
   }, [vertices, localVertices, visualInset, cornerRadius]);
 
-  // DOLGUN, AĞIR MASİF AHŞAP KALINLIĞI (kağıt hissi tamamen yok)
-  const extrudeY = isSeated
-    ? 0.072
-    : state === 'dragging'
-      ? 0.215
-      : state === 'selected'
-        ? 0.155
-        : 0.125;
+  // EŞİT ZEMİN YÜKSEKLİĞİ:
+  // Seçili taş bile yuvadayken veya beklemedeyken komşularından yükseğe zıplamaz;
+  // yalnızca gerçekten sürüklenen ('dragging') parça havalanır.
+  const extrudeY = isSeated ? 0.072 : state === 'dragging' ? 0.215 : 0.118;
   const extrudeX = extrudeY * 0.31;
 
   const sideWalls = useMemo(
@@ -152,10 +149,10 @@ export function WoodenPiece({
     [insetVerts, extrudeX, extrudeY, tone]
   );
 
-  // Yalnızca gerçek fiziksel yükselmeye göre gölge (doğru/yanlış ipucu vermez)
+  // Yalnızca gerçek fiziksel yükselmeye göre gölge (seçili parça komşusunun üstünde yüzmez)
   const shadowFilter = isSeated
     ? `url(#${idPrefix}-shadow-seated)`
-    : state === 'dragging' || state === 'selected'
+    : state === 'dragging'
       ? `url(#${idPrefix}-shadow-lift)`
       : `url(#${idPrefix}-shadow-rest)`;
 
@@ -164,9 +161,9 @@ export function WoodenPiece({
       ? `translate(${scaleCenter.x} ${scaleCenter.y}) scale(${visualScale}) translate(${-scaleCenter.x} ${-scaleCenter.y})`
       : undefined;
 
-  // Gerçek tema/malzeme uyumlu dış kontur (çizgi-film #091120 tamamen kaldırıldı)
+  // Gerçek tema/malzeme uyumlu tek dış kontur (çift çizim yok)
   const outerRimColor = isHighlighted && accentStroke ? accentStroke : baseOutline;
-  const outerRimWidth = isHighlighted ? 0.028 : isSeated ? 0.016 : 0.018;
+  const outerRimWidth = isHighlighted ? 0.022 : isSeated ? 0.015 : 0.018;
 
   const impulseClass =
     impulse && state !== 'dragging'
@@ -178,39 +175,56 @@ export function WoodenPiece({
       : undefined;
 
   const clampedLamp = Math.max(0.15, Math.min(1, lampIntensity));
-  // Plastik parlama yerine yumuşak mat saten yağlı ahşap yansıması
-  const sheenOpacity = unifiedPlaque ? 0.58 : 0.28 + clampedLamp * 0.3;
+  const sheenOpacity = unifiedPlaque ? 0.56 : 0.28 + clampedLamp * 0.3;
+
+  const outerStyle: React.CSSProperties = {
+    transition:
+      state === 'dragging' ? 'none' : 'transform 250ms cubic-bezier(0.32, 0, 0.28, 1)',
+  };
+
+  const innerKey = impulse ? `imp-${impulse.key}` : settleKey ? `settle-${settleKey}` : 'steady';
+  const innerClass =
+    impulseClass ?? (settleKey && state !== 'dragging' ? 'animate-block-settle' : undefined);
+  const innerStyle =
+    impulseClass && scaleCenter
+      ? { transformOrigin: `${scaleCenter.x}px ${scaleCenter.y}px` }
+      : undefined;
+
+  const showShadow = layer === 'all' || layer === 'shadow';
+  const showWalls = layer === 'all' || layer === 'walls';
+  const showTop = layer === 'all' || layer === 'top';
+
+  if (layer === 'shadow') {
+    return (
+      <g transform={scaleTransform} filter={shadowFilter} style={outerStyle} pointerEvents="none">
+        <g key={innerKey} className={innerClass} style={innerStyle}>
+          {sideWalls.map((wall, idx) => (
+            <path key={idx} d={wall.d} fill="#080402" shapeRendering="geometricPrecision" />
+          ))}
+          <path d={tilePath} fill="#080402" shapeRendering="geometricPrecision" />
+        </g>
+      </g>
+    );
+  }
 
   return (
     <g
       transform={scaleTransform}
-      filter={shadowFilter}
-      style={{
-        transition:
-          state === 'dragging'
-            ? 'none'
-            : 'transform 250ms cubic-bezier(0.32, 0, 0.28, 1)',
-      }}
+      filter={showShadow ? shadowFilter : undefined}
+      style={outerStyle}
+      pointerEvents={layer === 'walls' ? 'none' : undefined}
     >
-      <g
-        key={impulse ? `imp-${impulse.key}` : settleKey ? `settle-${settleKey}` : 'steady'}
-        className={
-          impulseClass ?? (settleKey && state !== 'dragging' ? 'animate-block-settle' : undefined)
-        }
-        style={
-          impulseClass && scaleCenter
-            ? { transformOrigin: `${scaleCenter.x}px ${scaleCenter.y}px` }
-            : undefined
-        }
-      >
-        <defs>
-          <clipPath id={clipId}>
-            <path d={tilePath} />
-          </clipPath>
-        </defs>
+      <g key={innerKey} className={innerClass} style={innerStyle}>
+        {showTop && (
+          <defs>
+            <clipPath id={clipId}>
+              <path d={tilePath} />
+            </clipPath>
+          </defs>
+        )}
 
         {/* Tam hücre hit alanı: derz boşluğu kenarından yakalamak kolay */}
-        {interactive && (
+        {showTop && interactive && (
           <path
             data-piece-id={id}
             d={fullPath}
@@ -221,117 +235,106 @@ export function WoodenPiece({
         )}
 
         {/* Katman 1: Dolgun 3B masif ahşap yan duvar + alt temas eteği */}
-        <g pointerEvents="none">
-          {sideWalls.map((wall, idx) => (
-            <g key={idx}>
+        {showWalls && (
+          <g pointerEvents="none">
+            {sideWalls.map((wall, idx) => (
+              <g key={idx}>
+                <path
+                  d={wall.d}
+                  fill={wall.fill}
+                  stroke={tone.stroke}
+                  strokeWidth={0.01}
+                  strokeLinejoin="round"
+                  shapeRendering="geometricPrecision"
+                />
+                <path
+                  d={wall.lowerLip}
+                  fill={wall.lipFill}
+                  fillOpacity={0.78}
+                  shapeRendering="geometricPrecision"
+                />
+                <path
+                  d={wall.midGrain}
+                  fill="none"
+                  stroke={tone.highlight}
+                  strokeOpacity={0.14}
+                  strokeWidth={0.008}
+                  shapeRendering="geometricPrecision"
+                />
+              </g>
+            ))}
+          </g>
+        )}
+
+        {/* Katman 2–4: Üst yüzey + damar + ince pah + tek dış kontur (filter YOK) */}
+        {showTop && (
+          <>
+            <path
+              data-piece-id={interactive ? id : undefined}
+              d={tilePath}
+              fill={`url(#${idPrefix}-wood-grad-${toneIdx})`}
+              className={interactive ? 'cursor-grab active:cursor-grabbing' : undefined}
+              onPointerDown={onPointerDown}
+              shapeRendering="geometricPrecision"
+            />
+
+            <g clipPath={`url(#${clipId})`} pointerEvents="none">
+              {localTilePath && grainTransform ? (
+                <g transform={grainTransform}>
+                  <path
+                    d={localTilePath}
+                    fill={`url(#${idPrefix}-wood-grain-${toneIdx})`}
+                    shapeRendering="geometricPrecision"
+                  />
+                </g>
+              ) : (
+                <path
+                  d={tilePath}
+                  fill={`url(#${idPrefix}-wood-grain-${toneIdx})`}
+                  shapeRendering="geometricPrecision"
+                />
+              )}
+
               <path
-                d={wall.d}
-                fill={wall.fill}
-                stroke={tone.stroke}
-                strokeWidth={0.01}
+                d={tilePath}
+                fill={`url(#${idPrefix}-varnish-sheen)`}
+                fillOpacity={sheenOpacity}
+                shapeRendering="geometricPrecision"
+              />
+
+              <path
+                d={tilePath}
+                fill="none"
+                stroke={`url(#${idPrefix}-bevel-grad-${toneIdx})`}
+                strokeWidth={0.04}
+                strokeOpacity={0.66}
                 strokeLinejoin="round"
                 shapeRendering="geometricPrecision"
               />
               <path
-                d={wall.lowerLip}
-                fill={wall.lipFill}
-                fillOpacity={0.78}
-                shapeRendering="geometricPrecision"
-              />
-              <path
-                d={wall.midGrain}
+                d={tilePath}
                 fill="none"
                 stroke={tone.highlight}
-                strokeOpacity={0.14}
-                strokeWidth={0.008}
+                strokeWidth={0.015}
+                strokeOpacity={0.4}
+                strokeLinejoin="round"
                 shapeRendering="geometricPrecision"
               />
             </g>
-          ))}
-        </g>
 
-        {/* Katman 2: Ana masif blok yüzeyi */}
-        <path
-          data-piece-id={interactive ? id : undefined}
-          d={tilePath}
-          fill={`url(#${idPrefix}-wood-grad-${toneIdx})`}
-          className={interactive ? 'cursor-grab active:cursor-grabbing' : undefined}
-          onPointerDown={onPointerDown}
-          shapeRendering="geometricPrecision"
-        />
-
-        {/* Katman 3: Deterministik ahşap damarı + ince mat saten pah */}
-        <g clipPath={`url(#${clipId})`} pointerEvents="none">
-          {localTilePath && grainTransform ? (
-            <g transform={grainTransform}>
-              <path
-                d={localTilePath}
-                fill={`url(#${idPrefix}-wood-grain-${toneIdx})`}
-                shapeRendering="geometricPrecision"
-              />
-            </g>
-          ) : (
+            {/* Katman 4: Tek net marquetry / odak konturu */}
             <path
               d={tilePath}
-              fill={`url(#${idPrefix}-wood-grain-${toneIdx})`}
+              fill="none"
+              stroke={outerRimColor}
+              strokeWidth={outerRimWidth}
+              strokeLinejoin="round"
+              strokeOpacity={isHighlighted ? 0.85 : 0.72}
+              pointerEvents="none"
               shapeRendering="geometricPrecision"
             />
-          )}
-
-          {/* Kontrollü yağlı ahşap / taş ışığı */}
-          <path
-            d={tilePath}
-            fill={`url(#${idPrefix}-varnish-sheen)`}
-            fillOpacity={sheenOpacity}
-            shapeRendering="geometricPrecision"
-          />
-
-          {/* İnce kırpılmış iç pah: sol-üst 45° ışık yakalar, plastik reçine hissi vermez */}
-          <path
-            d={tilePath}
-            fill="none"
-            stroke={`url(#${idPrefix}-bevel-grad-${toneIdx})`}
-            strokeWidth={0.044}
-            strokeOpacity={0.68}
-            strokeLinejoin="round"
-            shapeRendering="geometricPrecision"
-          />
-          <path
-            d={tilePath}
-            fill="none"
-            stroke={tone.highlight}
-            strokeWidth={0.016}
-            strokeOpacity={0.42}
-            strokeLinejoin="round"
-            shapeRendering="geometricPrecision"
-          />
-        </g>
-
-        {/* Seçili taşta ince nefes alan odak halkası (asla hata/doğru ipucu vermez) */}
-        {isHighlighted && (
-          <path
-            d={tilePath}
-            fill="none"
-            stroke={accentStroke ?? tone.highlight}
-            strokeWidth={0.032}
-            strokeOpacity={0.88}
-            strokeLinejoin="round"
-            pointerEvents="none"
-            shapeRendering="geometricPrecision"
-          />
+          </>
         )}
-
-        {/* Katman 4: Marquetry dış kenar konturu */}
-        <path
-          d={tilePath}
-          fill="none"
-          stroke={outerRimColor}
-          strokeWidth={outerRimWidth}
-          strokeLinejoin="round"
-          strokeOpacity={isHighlighted ? 0.95 : 0.78}
-          pointerEvents="none"
-          shapeRendering="geometricPrecision"
-        />
       </g>
     </g>
   );

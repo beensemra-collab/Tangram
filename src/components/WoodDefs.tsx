@@ -298,18 +298,47 @@ export function WoodDefs({ idPrefix, material = 'natural', isDarkCavity = true }
                 </>
               ) : material === 'stained' ? (
                 <>
-                  <path
-                    d="M0 0 L1.3 1.25 M1.3 0 L2.6 1.25 M0 1.25 L1.3 0 M1.3 1.25 L2.6 0"
-                    fill="none"
-                    stroke={tone.highlight}
-                    strokeOpacity="0.26"
-                    strokeWidth="0.018"
+                  {/* Yumuşak fasetli vitray cam kırılma yüzeyleri (çizik X hatları yerine) */}
+                  <polygon
+                    points="0,0 1.3,0 0.65,0.625"
+                    fill={tone.highlight}
+                    fillOpacity="0.11"
+                  />
+                  <polygon
+                    points="1.3,0 2.6,0 1.95,0.625"
+                    fill={tone.stroke}
+                    fillOpacity="0.08"
+                  />
+                  <polygon
+                    points="0.65,0.625 1.3,0 1.95,0.625 1.3,1.25"
+                    fill={tone.highlight}
+                    fillOpacity="0.075"
+                  />
+                  <polygon
+                    points="0,1.25 0.65,0.625 1.3,1.25"
+                    fill={tone.stroke}
+                    fillOpacity="0.09"
+                  />
+                  <polygon
+                    points="1.3,1.25 1.95,0.625 2.6,1.25"
+                    fill={tone.highlight}
+                    fillOpacity="0.09"
+                  />
+                  <polygon
+                    points="0,0 0.65,0.625 0,1.25"
+                    fill={tone.fillMid}
+                    fillOpacity="0.14"
+                  />
+                  <polygon
+                    points="2.6,0 2.6,1.25 1.95,0.625"
+                    fill={tone.fillMid}
+                    fillOpacity="0.14"
                   />
                   <path
-                    d="M0 0.62 H2.6"
+                    d="M0 0.625 Q0.65 0.48, 1.3 0.625 T2.6 0.625"
                     fill="none"
-                    stroke={tone.stroke}
-                    strokeOpacity="0.18"
+                    stroke={tone.highlight}
+                    strokeOpacity="0.14"
                     strokeWidth="0.012"
                   />
                 </>

@@ -1,24 +1,55 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { insetPolygon, roundedPolygonSvgPath } from './pieceVisual';
+import { insetPolygon, outsetPolygon, roundedPolygonSvgPath } from './pieceVisual';
 import { getLetterPiecesById } from './letterPieces';
-import { getCurriculumOrderIds } from './allPuzzles';
+import { getCurriculumOrderIds, getPuzzlesForId } from './allPuzzles';
+
+function absArea(verts: readonly { x: number; y: number }[]): number {
+  let a = 0;
+  for (let i = 0; i < verts.length; i++) {
+    const p = verts[i];
+    const q = verts[(i + 1) % verts.length];
+    a += p.x * q.y - q.x * p.y;
+  }
+  return Math.abs(a) * 0.5;
+}
 
 test('insetPolygon strictly shrinks all 14 letters pieces without flipping winding or degenerating', () => {
   for (const letterId of getCurriculumOrderIds()) {
     if (letterId.startsWith('FINAL_')) continue;
     const pieces = getLetterPiecesById(letterId);
     for (const piece of pieces) {
-      const inset = insetPolygon(piece.vertices, 0.036);
+      const inset = insetPolygon(piece.vertices, 0.033);
       assert.equal(inset.length, piece.vertices.length, `${letterId}-${piece.id} vertex count mismatch`);
       for (const p of inset) {
         assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y), `${letterId}-${piece.id} non-finite point`);
       }
-      const d = roundedPolygonSvgPath(inset, 0.052);
+      const d = roundedPolygonSvgPath(inset, 0.024);
       assert.ok(d.startsWith('M') && d.endsWith('Z'), `${letterId}-${piece.id} invalid rounded SVG path`);
       assert.ok(!d.includes('NaN'), `${letterId}-${piece.id} path contains NaN`);
     }
   }
+});
+
+test('insetPolygon preserves exact parallel spacing at 45-degree diagonal seams', () => {
+  const triA = [
+    { x: 0, y: 0 },
+    { x: 2, y: 0 },
+    { x: 0, y: 2 },
+  ];
+  const triB = [
+    { x: 2, y: 0 },
+    { x: 2, y: 2 },
+    { x: 0, y: 2 },
+  ];
+  const ia = insetPolygon(triA, 0.035);
+  const ib = insetPolygon(triB, 0.035);
+  // Diagonal edge of triA goes from v1 (2,0) to v2 (0,2): line x + y = 2 - 0.035 * sqrt(2)
+  // Diagonal edge of triB goes from v0 (2,0) to v2 (0,2): line x + y = 2 + 0.035 * sqrt(2)
+  assert.ok(Math.abs(ia[1].x + ia[1].y - (2 - 0.035 * Math.SQRT2)) < 1e-4);
+  assert.ok(Math.abs(ia[2].x + ia[2].y - (2 - 0.035 * Math.SQRT2)) < 1e-4);
+  assert.ok(Math.abs(ib[0].x + ib[0].y - (2 + 0.035 * Math.SQRT2)) < 1e-4);
+  assert.ok(Math.abs(ib[2].x + ib[2].y - (2 + 0.035 * Math.SQRT2)) < 1e-4);
 });
 
 test('insetPolygon maintains uniform physical gap between two touching unit squares', () => {
@@ -40,4 +71,23 @@ test('insetPolygon maintains uniform physical gap between two touching unit squa
   const rightMinX = Math.min(...ri.map((p) => p.x));
   const gap = rightMinX - leftMaxX;
   assert.ok(Math.abs(gap - 0.08) < 1e-4, `Expected gap 0.08, got ${gap}`);
+});
+
+test('outsetPolygon cleanly expands every puzzle silhouette across all 161 puzzles', () => {
+  let count = 0;
+  for (const id of getCurriculumOrderIds()) {
+    for (const puzzle of getPuzzlesForId(id)) {
+      count++;
+      const out = outsetPolygon(puzzle.silhouette, 0.12);
+      assert.equal(out.length, puzzle.silhouette.length, `${puzzle.id} vertex count mismatch`);
+      for (const p of out) {
+        assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y), `${puzzle.id} non-finite outset vertex`);
+      }
+      assert.ok(
+        absArea(out) > absArea(puzzle.silhouette),
+        `${puzzle.id} outset area must strictly exceed mathematical silhouette area`
+      );
+    }
+  }
+  assert.equal(count, 161);
 });
