@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { Point2D, polygonToSvgPath } from '../game/geometry';
-import { insetPolygon, roundedPolygonSvgPath } from '../game/pieceVisual';
+import { SEATED_JOINT, insetPolygon, roundedPolygonSvgPath } from '../game/pieceVisual';
 import { DerivedPieceTone, blendHex } from '../game/themes';
 
 interface WoodenPieceProps {
@@ -25,6 +25,7 @@ interface WoodenPieceProps {
   accentStroke?: string;
   baseOutline: string;
   interactive?: boolean;
+  omitShadowFilter?: boolean;
   onPointerDown?: (e: React.PointerEvent<SVGPathElement>) => void;
 }
 
@@ -115,17 +116,19 @@ export function WoodenPiece({
   accentStroke,
   baseOutline,
   interactive = true,
+  omitShadowFilter = false,
   onPointerDown,
 }: WoodenPieceProps) {
   void _isOverlapping;
   const isSeated = (state === 'seated' || flush) && state !== 'dragging';
   const isHighlighted = state === 'selected' || state === 'dragging';
 
-  // ALTIN ORAN DERZ BOŞLUĞU:
-  // Her kenar kendi hücresinden eşit içeri çekilir -> iki taş arasında ~0.066 koyu gölge kanalı.
-  const visualInset = isSeated ? 0.033 : 0.03;
-  // Dar 45° uçları ezmeden elde hafif zımparalanmış ahşap pahı
-  const cornerRadius = isSeated ? 0.024 : 0.022;
+  // ALTIN ORAN DERZ BOŞLUĞU (φ = 1.618):
+  // Toplam kanalın %61.8'i açık koyu yuva boşluğu, %38.2'si azami yan duvar izdüşümüdür.
+  // Hiçbir yan duvar komşu hücrenin sınır çizgisini geçemez; parçalar aynı düzlemde hizalanır.
+  const visualInset = isSeated ? SEATED_JOINT.inset : 0.032;
+  // Dar 45° uçları ezmeden elde hafif zımparalanmış altın oran ahşap pahı
+  const cornerRadius = isSeated ? SEATED_JOINT.cornerRadius : 0.022;
 
   const { fullPath, tilePath, insetVerts, localTilePath } = useMemo(() => {
     const iv = insetPolygon(vertices, visualInset);
@@ -139,10 +142,10 @@ export function WoodenPiece({
   }, [vertices, localVertices, visualInset, cornerRadius]);
 
   // EŞİT ZEMİN YÜKSEKLİĞİ:
-  // Seçili taş bile yuvadayken veya beklemedeyken komşularından yükseğe zıplamaz;
+  // Oturmuş parçaların yan duvarı kesinlikle kendi yarı-derz sınırının içinde kalır;
   // yalnızca gerçekten sürüklenen ('dragging') parça havalanır.
-  const extrudeY = isSeated ? 0.072 : state === 'dragging' ? 0.215 : 0.118;
-  const extrudeX = extrudeY * 0.31;
+  const extrudeY = isSeated ? SEATED_JOINT.extrudeY : state === 'dragging' ? 0.215 : 0.095;
+  const extrudeX = isSeated ? SEATED_JOINT.extrudeX : extrudeY * 0.31;
 
   const sideWalls = useMemo(
     () => buildSideWalls(insetVerts, extrudeX, extrudeY, tone),
@@ -163,7 +166,7 @@ export function WoodenPiece({
 
   // Gerçek tema/malzeme uyumlu tek dış kontur (çift çizim yok)
   const outerRimColor = isHighlighted && accentStroke ? accentStroke : baseOutline;
-  const outerRimWidth = isHighlighted ? 0.022 : isSeated ? 0.015 : 0.018;
+  const outerRimWidth = isHighlighted ? 0.02 : isSeated ? SEATED_JOINT.rimWidth : 0.017;
 
   const impulseClass =
     impulse && state !== 'dragging'
@@ -196,7 +199,12 @@ export function WoodenPiece({
 
   if (layer === 'shadow') {
     return (
-      <g transform={scaleTransform} filter={shadowFilter} style={outerStyle} pointerEvents="none">
+      <g
+        transform={scaleTransform}
+        filter={omitShadowFilter ? undefined : shadowFilter}
+        style={outerStyle}
+        pointerEvents="none"
+      >
         <g key={innerKey} className={innerClass} style={innerStyle}>
           {sideWalls.map((wall, idx) => (
             <path key={idx} d={wall.d} fill="#080402" shapeRendering="geometricPrecision" />
@@ -242,8 +250,8 @@ export function WoodenPiece({
                 <path
                   d={wall.d}
                   fill={wall.fill}
-                  stroke={tone.stroke}
-                  strokeWidth={0.01}
+                  stroke={isSeated ? wall.lipFill : tone.stroke}
+                  strokeWidth={isSeated ? 0.003 : 0.008}
                   strokeLinejoin="round"
                   shapeRendering="geometricPrecision"
                 />
@@ -258,7 +266,7 @@ export function WoodenPiece({
                   fill="none"
                   stroke={tone.highlight}
                   strokeOpacity={0.14}
-                  strokeWidth={0.008}
+                  strokeWidth={isSeated ? 0.005 : 0.008}
                   shapeRendering="geometricPrecision"
                 />
               </g>

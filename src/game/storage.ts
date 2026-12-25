@@ -161,6 +161,18 @@ export function recordPuzzleSolved(
 }
 
 /**
+ * Clears all puzzle stars and level unlocks back to the starting state
+ * while preserving the player's chosen theme, material, and audio settings.
+ */
+export function resetGameProgress(prev: SaveState): SaveState {
+  return {
+    ...prev,
+    starsByPuzzle: {},
+    unlockedByLetter: { T: 1 },
+  };
+}
+
+/**
  * Sequential unlock rule for curriculum entries (letters & Efsane finals):
  * - First entry (T) is always unlocked.
  * - Any subsequent entry unlocks as soon as the previous entry has been completed

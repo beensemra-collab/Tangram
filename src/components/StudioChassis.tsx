@@ -7,6 +7,7 @@ interface StudioChassisProps {
   variant?: 'showcase' | 'board';
   className?: string;
   cavityClassName?: string;
+  style?: React.CSSProperties;
   shimmerActive?: boolean;
   /** Optional subtle engraving text centered along the top bezel rail. */
   railLabel?: string;
@@ -25,6 +26,7 @@ export function StudioChassis({
   variant = 'board',
   className = '',
   cavityClassName = '',
+  style,
   shimmerActive = false,
   railLabel,
 }: StudioChassisProps) {
@@ -37,7 +39,7 @@ export function StudioChassis({
       ? 'p-[18px] sm:p-[22px]'
       : railLabel
         ? 'pt-[24px] sm:pt-[26px] px-[12px] sm:px-[16px] pb-[12px] sm:pb-[16px]'
-        : 'p-[14px] sm:p-[18px]';
+        : 'p-[12px] sm:p-[16px]';
   const darkFrame = isDarkColor(theme.chassisVia);
   const darkCavity = isDarkColor(theme.cavityBg);
 
@@ -58,6 +60,7 @@ export function StudioChassis({
         background: `linear-gradient(158deg, ${theme.chassisFrom} 0%, ${theme.chassisVia} 50%, ${theme.chassisTo} 100%)`,
         border: `1px solid ${theme.chassisBorder}`,
         boxShadow: 'var(--chassis-shadow)',
+        ...style,
       }}
     >
       {/* Organic deterministic SVG bezier hardwood grain across the monoblock bezel */}

@@ -1,4 +1,4 @@
-import { ArrowLeft, Lock, Moon, Star, Sun } from 'lucide-react';
+import { ArrowLeft, Home, Lock, Moon, Star, Sun } from 'lucide-react';
 import { DIFFICULTY_LABEL, Difficulty, LETTER_CURRICULUM } from '../game/pieces';
 import { formatTurkishArea, getPuzzlesForId } from '../game/allPuzzles';
 import { MaterialPaletteId, StudioTheme } from '../game/themes';
@@ -13,6 +13,7 @@ interface PuzzleListScreenProps {
   materialPalette: MaterialPaletteId;
   onToggleTheme: () => void;
   onBack: () => void;
+  onHome?: () => void;
   onSelectPuzzle: (puzzleId: string) => void;
 }
 
@@ -31,6 +32,7 @@ export function PuzzleListScreen({
   materialPalette,
   onToggleTheme,
   onBack,
+  onHome,
   onSelectPuzzle,
 }: PuzzleListScreenProps) {
   const entry = LETTER_CURRICULUM.find((e) => e.id === letterId);
@@ -53,15 +55,28 @@ export function PuzzleListScreen({
           borderColor: 'var(--studio-panel-border)',
         }}
       >
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label="Harf seçimine dön"
-          title="Harf seçimine dön"
-          className="min-h-[44px] min-w-[44px] -ml-2 rounded-xl flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-        >
-          <ArrowLeft className="w-5 h-5" />
-        </button>
+        <div className="flex items-center gap-0.5 -ml-2">
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Harf seçimine dön"
+            title="Harf seçimine dön"
+            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          {onHome && (
+            <button
+              type="button"
+              onClick={onHome}
+              aria-label="Ana sayfa"
+              title="Ana sayfa"
+              className="min-h-[44px] min-w-[40px] rounded-xl flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <Home className="w-[18px] h-[18px]" />
+            </button>
+          )}
+        </div>
         <h1 className="font-display text-lg font-bold tracking-tight whitespace-nowrap leading-tight">
           {entry?.title ?? `${letterId} Harfi`}
         </h1>

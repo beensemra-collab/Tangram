@@ -5,6 +5,7 @@ import {
   Award,
   FlipHorizontal2,
   HelpCircle,
+  Home,
   Lightbulb,
   Maximize2,
   Minimize2,
@@ -15,6 +16,7 @@ import {
   RotateCw,
   Star,
   Sun,
+  Trash2,
   Undo2,
   Volume2,
   VolumeX,
@@ -26,11 +28,16 @@ import {
   Point2D,
   getBoundingBox,
   getLocalCentroid,
+  isPointInPolygonNum,
   normalizeAngle,
   polygonToSvgPath,
   transformPolygonNum,
 } from '../game/geometry';
-import { outsetPolygon } from '../game/pieceVisual';
+import {
+  buildPocketInnerWalls,
+  insetPolygon,
+  outsetPolygon,
+} from '../game/pieceVisual';
 import { DIFFICULTY_LABEL } from '../game/pieces';
 import { getLetterPiecesById } from '../game/letterPieces';
 import { PuzzleDef } from '../game/puzzlesT';
@@ -47,7 +54,7 @@ import {
   SoundProfileId,
   StudioTheme,
   WoodThemeId,
-  getMaterialCollection,
+  blendHex,
   getPieceOutlineColor,
   getPieceTonesForMaterial,
   isDarkColor,
@@ -86,6 +93,8 @@ interface GameBoardProps {
   onSelectSound: (id: SoundProfileId) => void;
   onHarmony: () => void;
   onBack: () => void;
+  onHome?: () => void;
+  onResetAllProgress?: () => void;
   onSolved: (earnedStars: 1 | 2 | 3, hintsUsed: number) => void;
   onNext: () => void;
 }
@@ -190,8 +199,8 @@ function orientPieceCompactForWing(piece: PieceDef) {
  */
 function createCenteredBoardLayout(puzzle: PuzzleDef, pieces: readonly PieceDef[]): BoardLayout {
   const silBB = puzzle.bbox;
-  const padX = Math.max(0.55, silBB.width * 0.14);
-  const padY = Math.max(0.5, silBB.height * 0.18);
+  const padX = Math.max(0.38, silBB.width * 0.11);
+  const padY = Math.max(0.36, silBB.height * 0.11);
 
   const cx = (silBB.minX + silBB.maxX) / 2;
   const cy = (silBB.minY + silBB.maxY) / 2;
@@ -307,13 +316,17 @@ export function GameBoard({
   onSelectSound,
   onHarmony,
   onBack,
+  onHome,
+  onResetAllProgress,
   onSolved,
   onNext,
 }: GameBoardProps) {
   const svgId = useId().replace(/:/g, '');
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const boardStageRef = useRef<HTMLDivElement | null>(null);
 
   const [isWide, setIsWide] = useState<boolean>(checkIsWideViewport);
+  const [stageSize, setStageSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   const notifyUnsupportedFullscreen = useCallback(() => {
@@ -403,6 +416,7 @@ export function GameBoard({
   const [solvedReported, setSolvedReported] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [studioOpen, setStudioOpen] = useState(false);
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [lockGlow, setLockGlow] = useState(false);
   const [coverage, setCoverage] = useState<CoverageReport>(() =>
     evaluateCoverage(
@@ -1336,54 +1350,124 @@ export function GameBoard({
 
   useEffect(() => {
     const svg = svgRef.current;
-    if (!svg) return;
+    const stage = boardStageRef.current;
+    if (!svg && !stage) return;
     const updateSize = () => {
-      const rect = svg.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        setSvgSize((prev) =>
-          Math.abs(prev.width - rect.width) > 0.5 || Math.abs(prev.height - rect.height) > 0.5
-            ? { width: rect.width, height: rect.height }
-            : prev
-        );
+      if (svg) {
+        const rect = svg.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          setSvgSize((prev) =>
+            Math.abs(prev.width - rect.width) > 0.5 || Math.abs(prev.height - rect.height) > 0.5
+              ? { width: rect.width, height: rect.height }
+              : prev
+          );
+        }
+      }
+      if (stage) {
+        const sRect = stage.getBoundingClientRect();
+        if (sRect.width > 0 && sRect.height > 0) {
+          setStageSize((prev) =>
+            Math.abs(prev.width - sRect.width) > 0.5 || Math.abs(prev.height - sRect.height) > 0.5
+              ? { width: sRect.width, height: sRect.height }
+              : prev
+          );
+        }
       }
     };
     updateSize();
     if (typeof ResizeObserver !== 'undefined') {
       const ro = new ResizeObserver(updateSize);
-      ro.observe(svg);
+      if (svg) ro.observe(svg);
+      if (stage) ro.observe(stage);
       return () => ro.disconnect();
     }
     window.addEventListener('resize', updateSize);
     return () => window.removeEventListener('resize', updateSize);
-  }, []);
+  }, [initialLayout.mode]);
 
-  const pocketPath = useMemo(
-    () => polygonToSvgPath(outsetPolygon(puzzle.silhouette, 0.12)),
+  const pocketOuterVerts = useMemo(
+    () => outsetPolygon(puzzle.silhouette, 0.044),
     [puzzle.silhouette]
   );
+  const pocketPath = useMemo(() => polygonToSvgPath(pocketOuterVerts), [pocketOuterVerts]);
   const pocketRimPath = useMemo(
-    () => polygonToSvgPath(outsetPolygon(puzzle.silhouette, 0.135)),
+    () => polygonToSvgPath(outsetPolygon(puzzle.silhouette, 0.048)),
     [puzzle.silhouette]
+  );
+  const pocketWalls = useMemo(
+    () => buildPocketInnerWalls(pocketOuterVerts, 0.02, 0.064),
+    [pocketOuterVerts]
   );
   const fillPct = Math.min(100, Math.round(coverage.coverage * 100));
   const ovfPct = Math.min(100, Math.round(coverage.overflow * 100));
 
-  const hasPieceInPocket = useMemo(() => {
-    return activePlacements.some((p) => {
-      const piece = pieceMap[p.pieceId];
-      if (!piece) return false;
-      const c = getWorldCentroid(p, pieceMap);
-      return (
-        c.x >= puzzle.bbox.minX - 0.35 &&
-        c.x <= puzzle.bbox.maxX + 0.35 &&
-        c.y >= puzzle.bbox.minY - 0.35 &&
-        c.y <= puzzle.bbox.maxY + 0.35
-      );
-    });
-  }, [activePlacements, pieceMap, puzzle.bbox]);
+  const placedCount = useMemo(
+    () =>
+      activePlacements.filter((p) => {
+        const c = getWorldCentroid(p, pieceMap);
+        return (
+          c.x >= puzzle.bbox.minX - 0.25 &&
+          c.x <= puzzle.bbox.maxX + 0.25 &&
+          c.y >= puzzle.bbox.minY - 0.25 &&
+          c.y <= puzzle.bbox.maxY + 0.25
+        );
+      }).length,
+    [activePlacements, pieceMap, puzzle.bbox]
+  );
+
+  const { chassisStyle, clusterMaxWidth } = useMemo<{
+    chassisStyle: React.CSSProperties | undefined;
+    clusterMaxWidth: number | undefined;
+  }>(() => {
+    if (initialLayout.mode !== 'shelves') {
+      return { chassisStyle: undefined, clusterMaxWidth: undefined };
+    }
+    if (stageSize.width <= 0 || stageSize.height <= 0) {
+      return { chassisStyle: undefined, clusterMaxWidth: undefined };
+    }
+    const leftEmpty = leftShelfPieces.every((p) => !trayIds.has(p.id));
+    const rightEmpty = rightShelfPieces.every((p) => !trayIds.has(p.id));
+    const fullShelfW = stageSize.width >= 1280 ? 196 : stageSize.width >= 1024 ? 176 : 152;
+    const emptyShelfW = stageSize.width >= 1024 ? 68 : 60;
+    const shelfGap = stageSize.width >= 1024 ? 16 : 12;
+    const leftW = solvedReported ? 0 : leftEmpty ? emptyShelfW : fullShelfW;
+    const rightW = solvedReported ? 0 : rightEmpty ? emptyShelfW : fullShelfW;
+    const gapsTotal = solvedReported ? 0 : shelfGap * 2;
+    const maxStageW = Math.min(stageSize.width, 1380);
+    const maxBoardW = Math.max(240, maxStageW - leftW - rightW - gapsTotal);
+    const availH = Math.max(200, stageSize.height - 4);
+    const bezelPad = 32;
+    const innerAvailW = Math.max(160, maxBoardW - bezelPad);
+    const innerAvailH = Math.max(160, availH - bezelPad);
+    const fitScale = Math.min(
+      innerAvailW / Math.max(0.01, viewBox.width),
+      innerAvailH / Math.max(0.01, viewBox.height)
+    );
+    const width = Math.min(maxBoardW, Math.max(240, Math.round(viewBox.width * fitScale + bezelPad)));
+    const height = Math.min(availH, Math.max(220, Math.round(viewBox.height * fitScale + bezelPad)));
+    const naturalTriad = width + leftW + rightW + gapsTotal;
+    const alignedBarW = Math.min(maxStageW, Math.max(760, naturalTriad));
+    return {
+      chassisStyle: { width: `${width}px`, height: `${height}px` },
+      clusterMaxWidth: alignedBarW,
+    };
+  }, [
+    initialLayout.mode,
+    stageSize.width,
+    stageSize.height,
+    viewBox.width,
+    viewBox.height,
+    leftShelfPieces,
+    rightShelfPieces,
+    trayIds,
+    solvedReported,
+  ]);
+
+  const hasPieceInPocket = useMemo(() => placedCount > 0, [placedCount]);
 
   const gridDots = useMemo(() => {
     if (puzzle.hideInnerGrid) return [];
+    const innerMask = insetPolygon(puzzle.silhouette, 0.16);
     const pts: Point2D[] = [];
     const startX = Math.floor(puzzle.bbox.minX * 2) / 2;
     const endX = Math.ceil(puzzle.bbox.maxX * 2) / 2;
@@ -1391,7 +1475,9 @@ export function GameBoard({
     const endY = Math.ceil(puzzle.bbox.maxY * 2) / 2;
     for (let x = startX; x <= endX + 0.001; x += 0.5) {
       for (let y = startY; y <= endY + 0.001; y += 0.5) {
-        pts.push({ x, y });
+        if (isPointInPolygonNum(x, y, innerMask)) {
+          pts.push({ x, y });
+        }
       }
     }
     return pts;
@@ -1405,39 +1491,75 @@ export function GameBoard({
     <div className="relative h-[100dvh] w-full flex flex-col text-[var(--text-primary)] select-none overflow-hidden">
       <StudioBackdrop theme={studioTheme} mode="play" />
 
-      {/* Airy soft-rounded top workshop bar */}
-      <header className="relative z-10 shrink-0 w-full px-2 sm:px-4 lg:px-6 pt-2 pb-1">
+      {/* Minimal single top workshop bar with embedded progress line */}
+      <header className="relative z-10 shrink-0 w-full px-2 sm:px-4 lg:px-6 pt-2 pb-0.5">
         <div
-          className="max-w-[1440px] mx-auto h-12 sm:h-13 px-2.5 sm:px-4 rounded-2xl border flex items-center justify-between gap-2 backdrop-blur-md"
+          className="relative overflow-hidden mx-auto h-12 sm:h-13 px-2.5 sm:px-3.5 rounded-2xl border flex items-center justify-between gap-2 backdrop-blur-md transition-[max-width] duration-200"
           style={{
+            maxWidth: clusterMaxWidth ? `${clusterMaxWidth}px` : '1380px',
             backgroundColor: 'color-mix(in srgb, var(--studio-panel-bg) 92%, transparent)',
             borderColor: 'var(--studio-panel-border)',
             boxShadow: '0 4px 16px -10px rgba(24, 16, 8, 0.14)',
           }}
         >
-        <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
+        <div className="flex items-center gap-0.5 sm:gap-1 min-w-0">
           <button
             type="button"
             onClick={onBack}
             aria-label="Bulmaca listesine dön"
             title="Bulmaca listesine dön"
-            className="min-h-[40px] min-w-[36px] sm:min-h-[44px] sm:min-w-[44px] -ml-0.5 sm:-ml-1 rounded-xl flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
+            className="min-h-[38px] min-w-[34px] sm:min-h-[42px] sm:min-w-[40px] -ml-0.5 sm:-ml-1 rounded-xl flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
           >
             <ArrowLeft className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
           </button>
-          <div className="min-w-0">
+          {onHome && (
+            <button
+              type="button"
+              onClick={onHome}
+              aria-label="Ana sayfa"
+              title="Ana sayfa"
+              className="min-h-[38px] min-w-[34px] sm:min-h-[42px] sm:min-w-[40px] rounded-xl flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
+            >
+              <Home className="w-[17px] h-[17px] sm:w-[18px] sm:h-[18px]" />
+            </button>
+          )}
+          <div className="hidden sm:block w-px h-6 bg-[var(--border-hairline)] mx-1 shrink-0" aria-hidden="true" />
+          <div className="min-w-0 pl-0.5">
             <h1 className="font-display text-[15px] sm:text-lg font-bold leading-tight truncate">
               {puzzle.index}. {puzzle.name}
             </h1>
-            <div className="text-[11px] font-mono-num text-[var(--text-muted)] leading-tight whitespace-nowrap">
-              {headerKicker}
+            <div className="flex items-center gap-1.5 text-[11px] font-mono-num text-[var(--text-muted)] leading-tight whitespace-nowrap truncate">
+              <span>{headerKicker}</span>
+              {statusMessage ? (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="truncate text-[var(--text-secondary)]">{statusMessage}</span>
+                </>
+              ) : solvedReported ? (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span style={{ color: 'var(--success-text)' }}>Tamamlandı</span>
+                </>
+              ) : placedCount >= pieces.length && ovfPct >= 2 ? (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span style={{ color: 'var(--warn-icon)', fontWeight: 600 }}>%{ovfPct} taşma</span>
+                </>
+              ) : hasPieceInPocket || fillPct > 0 ? (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    {placedCount}/{pieces.length} · %{fillPct}
+                  </span>
+                </>
+              ) : null}
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-0 sm:gap-1 shrink-0">
+        <div className="flex items-center gap-0 sm:gap-0.5 shrink-0">
           <div
-            className="hidden sm:flex items-center gap-0.5 pr-2"
+            className="hidden md:flex items-center gap-0.5 pr-1.5"
             aria-label={`Bu çözüm için ${potentialStars} yıldız kazanılacak`}
           >
             {[1, 2, 3].map((s) => (
@@ -1456,12 +1578,12 @@ export function GameBoard({
             aria-label={isFullscreen ? 'Tam ekrandan çık' : 'Tam ekran'}
             aria-pressed={isFullscreen}
             title={isFullscreen ? 'Tam ekrandan çık (F11)' : 'Tam ekran (F11)'}
-            className="min-h-[40px] min-w-[36px] sm:min-h-[44px] sm:min-w-[44px] rounded-xl flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+            className="hidden sm:flex min-h-[42px] min-w-[40px] rounded-xl items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
           >
             {isFullscreen ? (
-              <Minimize2 className="w-[17px] h-[17px] sm:w-[18px] sm:h-[18px]" />
+              <Minimize2 className="w-[18px] h-[18px]" />
             ) : (
-              <Maximize2 className="w-[17px] h-[17px] sm:w-[18px] sm:h-[18px]" />
+              <Maximize2 className="w-[18px] h-[18px]" />
             )}
           </button>
           <button
@@ -1469,18 +1591,18 @@ export function GameBoard({
             onClick={() => setStudioOpen(true)}
             aria-label="Atölye teması ve malzeme seç"
             title="Atölye teması ve malzeme"
-            className="min-h-[40px] min-w-[36px] sm:min-h-[44px] sm:min-w-[44px] rounded-xl flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+            className="min-h-[38px] min-w-[34px] sm:min-h-[42px] sm:min-w-[40px] rounded-xl flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
           >
-            <Palette className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
+            <Palette className="w-[17px] h-[17px] sm:w-[19px] sm:h-[19px]" />
           </button>
           <button
             type="button"
             onClick={() => setHelpOpen(true)}
             aria-label="Nasıl oynanır"
             title="Nasıl oynanır"
-            className="min-h-[40px] min-w-[36px] sm:min-h-[44px] sm:min-w-[44px] rounded-xl flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+            className="min-h-[38px] min-w-[34px] sm:min-h-[42px] sm:min-w-[40px] rounded-xl flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
           >
-            <HelpCircle className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
+            <HelpCircle className="w-[17px] h-[17px] sm:w-[19px] sm:h-[19px]" />
           </button>
           <button
             type="button"
@@ -1488,12 +1610,12 @@ export function GameBoard({
             aria-label={soundEnabled ? 'Sesi kapat' : 'Sesi aç'}
             aria-pressed={soundEnabled}
             title={soundEnabled ? 'Sesi kapat' : 'Sesi aç'}
-            className="min-h-[40px] min-w-[36px] sm:min-h-[44px] sm:min-w-[44px] rounded-xl flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+            className="min-h-[38px] min-w-[34px] sm:min-h-[42px] sm:min-w-[40px] rounded-xl flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
           >
             {soundEnabled ? (
-              <Volume2 className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
+              <Volume2 className="w-[17px] h-[17px] sm:w-[19px] sm:h-[19px]" />
             ) : (
-              <VolumeX className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
+              <VolumeX className="w-[17px] h-[17px] sm:w-[19px] sm:h-[19px]" />
             )}
           </button>
           <button
@@ -1501,127 +1623,88 @@ export function GameBoard({
             onClick={onToggleTheme}
             aria-label={studioTheme.isDark ? 'Açık temaya geç' : 'Koyu temaya geç'}
             title={studioTheme.isDark ? 'Açık temaya geç' : 'Koyu temaya geç'}
-            className="min-h-[40px] min-w-[36px] sm:min-h-[44px] sm:min-w-[44px] -mr-0.5 sm:-mr-1 rounded-xl flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+            className="min-h-[38px] min-w-[34px] sm:min-h-[42px] sm:min-w-[40px] rounded-xl flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
           >
             {studioTheme.isDark ? (
-              <Sun className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
+              <Sun className="w-[17px] h-[17px] sm:w-[19px] sm:h-[19px]" />
             ) : (
-              <Moon className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
+              <Moon className="w-[17px] h-[17px] sm:w-[19px] sm:h-[19px]" />
             )}
           </button>
+          {onResetAllProgress && (
+            <button
+              type="button"
+              onClick={() => setResetConfirmOpen(true)}
+              aria-label="Oyunu sıfırla"
+              title="Oyunu sıfırla"
+              className="hidden sm:flex min-h-[42px] min-w-[40px] -mr-1 rounded-xl items-center justify-center text-[var(--text-secondary)] hover:text-[var(--warn-icon)] cursor-pointer"
+            >
+              <Trash2 className="w-[17px] h-[17px]" />
+            </button>
+          )}
         </div>
-        </div>
-      </header>
 
-      {/* Main expanded 6-layer workshop playfield */}
-      <main className="relative z-10 flex-1 min-h-0 flex flex-col items-center justify-center px-2 sm:px-4 lg:px-6 pt-1 pb-1.5">
-        {/* Airy monospace status strip */}
+        {/* Embedded hairline brushed-brass fill gauge along header bottom */}
         <div
-          className="w-full max-w-[1440px] flex items-center justify-between gap-3 px-3 py-1 mb-1 rounded-xl border text-[11px] font-mono-num text-[var(--text-secondary)] backdrop-blur-[3px]"
-          style={{
-            backgroundColor: 'color-mix(in srgb, var(--studio-panel-bg) 88%, transparent)',
-            borderColor: 'var(--studio-panel-border)',
-          }}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-[var(--border-hairline)]/45"
         >
-          <div className="flex items-center gap-2 shrink-0">
-            {(() => {
-              const placedCount = activePlacements.filter((p) => {
-                const c = getWorldCentroid(p, pieceMap);
-                return (
-                  c.x >= puzzle.bbox.minX - 0.25 &&
-                  c.x <= puzzle.bbox.maxX + 0.25 &&
-                  c.y >= puzzle.bbox.minY - 0.25 &&
-                  c.y <= puzzle.bbox.maxY + 0.25
-                );
-              }).length;
-              if (placedCount === 0 && fillPct === 0) {
-                return (
-                  <span className="whitespace-nowrap text-[var(--text-muted)]">
-                    {pieces.length} parça hazır
-                  </span>
-                );
-              }
-              if (placedCount < pieces.length) {
-                return (
-                  <>
-                    <span className="whitespace-nowrap">
-                      {placedCount}/{pieces.length} yuvada
-                    </span>
-                    <span aria-hidden="true" className="text-[var(--text-muted)]">·</span>
-                    <span className="whitespace-nowrap">%{fillPct} doldu</span>
-                  </>
-                );
-              }
-              return (
-                <>
-                  <span className="whitespace-nowrap">%{fillPct} doldu</span>
-                  <span aria-hidden="true" className="text-[var(--text-muted)]">·</span>
-                  <span
-                    className="whitespace-nowrap"
-                    style={ovfPct >= 2 ? { color: 'var(--warn-icon)', fontWeight: 600 } : undefined}
-                  >
-                    %{ovfPct} taşma
-                  </span>
-                </>
-              );
-            })()}
-          </div>
-          <div className="truncate text-right min-w-0 text-[var(--text-muted)]">
-            {statusMessage ??
-              (solvedReported
-                ? 'Tamamlandı · İnceleme modu'
-                : selectedId
-                  ? isWide
-                    ? `${selectedId} seçili · tekerlek veya çift dokun`
-                    : `${selectedId} seçili · çift dokun`
-                  : isWide
-                    ? 'Sürükle · tekerlek ile döndür'
-                    : 'Parçayı seç veya sürükle')}
-          </div>
-        </div>
-
-        {/* Thin brushed-brass progress indicator */}
-        <div className="w-full max-w-[1440px] h-1 rounded-full bg-[var(--border-hairline)] overflow-hidden mb-1.5">
           <div
-            className="h-full transition-all duration-150"
+            className="h-full transition-all duration-200"
             style={{
               width: `${fillPct}%`,
               background: `linear-gradient(90deg, ${studioTheme.sliderTo}, ${studioTheme.sliderFrom})`,
             }}
           />
         </div>
+        </div>
+      </header>
 
-        {/* Playfield row: external studio shelves (desktop) + centered monoblock walnut board */}
-        <div className="flex-1 min-h-0 w-full max-w-[1440px] flex items-stretch justify-center gap-3 lg:gap-4">
-          {initialLayout.mode === 'shelves' && (
-            <PieceShelf
-              side="left"
-              label="Sol Raf"
-              pieces={leftShelfPieces}
-              placements={placements}
-              trayIds={trayIds}
-              draggingPieceId={shelfDrag?.moved ? shelfDrag.pieceId : null}
-              selectedId={selectedId}
-              maxSpan={maxPieceSpan}
-              studioTheme={studioTheme}
-              materialPalette={materialPalette}
-              tones={tones}
-              getPieceToneSlot={getPieceToneSlot}
-              onSlotPointerDown={handleShelfSlotPointerDown}
-              onBoardSlotClick={(pid) => {
-                setSelectedId(pid);
-                bringToFront(pid);
-              }}
-            />
+      {/* Main expanded workshop playfield — cohesive tight centered triad */}
+      <main className="relative z-10 flex-1 min-h-0 flex flex-col items-center justify-center px-2 sm:px-4 lg:px-6 py-2 sm:py-2.5">
+        {/* Playfield row: left shelf + aspect-fitted board + right shelf tightly clustered together */}
+        <div
+          ref={boardStageRef}
+          className="flex-1 min-h-0 w-full max-w-[1440px] flex items-center justify-center gap-3 lg:gap-4"
+        >
+          {initialLayout.mode === 'shelves' && !solvedReported && (
+            <div
+              className="shrink-0 min-h-0 h-full"
+              style={chassisStyle?.height ? { height: chassisStyle.height } : undefined}
+            >
+              <PieceShelf
+                side="left"
+                label="Sol Raf"
+                pieces={leftShelfPieces}
+                placements={placements}
+                trayIds={trayIds}
+                draggingPieceId={shelfDrag?.moved ? shelfDrag.pieceId : null}
+                selectedId={selectedId}
+                maxSpan={maxPieceSpan}
+                studioTheme={studioTheme}
+                materialPalette={materialPalette}
+                tones={tones}
+                getPieceToneSlot={getPieceToneSlot}
+                onSlotPointerDown={handleShelfSlotPointerDown}
+                onBoardSlotClick={(pid) => {
+                  setSelectedId(pid);
+                  bringToFront(pid);
+                }}
+              />
+            </div>
           )}
 
-          {/* Interactive SVG board framed inside heirloom solid-hardwood StudioChassis */}
+          {/* Centered silhouette-fitted heirloom solid-hardwood StudioChassis */}
           <StudioChassis
             theme={studioTheme}
             variant="board"
             shimmerActive={lockGlow}
-            railLabel={`${studioTheme.name} · ${getMaterialCollection(materialPalette).name} · ${puzzle.letterId.startsWith('FINAL_') ? 'Efsane' : puzzle.letterId} · ${pieces.length} Parça`}
-            className="flex-1 min-h-0 min-w-0"
+            style={chassisStyle}
+            className={
+              initialLayout.mode === 'shelves' && chassisStyle
+                ? 'shrink-0'
+                : 'flex-1 min-h-0 min-w-0 w-full h-full'
+            }
           >
             <svg
               ref={svgRef}
@@ -1661,65 +1744,127 @@ export function GameBoard({
               pointerEvents="none"
             />
 
-            {/* Softly milled 6-layer carved target pocket (yuva): 0.12 dışa genişletilmiş eşit nefes payı */}
-            {/* 1. Outer milled recess shoulder shadow grounding pocket in solid walnut */}
+            {/* Hassas freze 3B çukur: sıkı çerçeve, malzeme uyumlu yumuşak gölgeli iç duvarlar */}
+            {/* 1. Crisp micro-recess shoulder grounding pit opening cleanly in solid board */}
             <path
-              d={pocketPath}
+              d={pocketRimPath}
               fill="none"
-              stroke={lockGlow ? studioTheme.sliderFrom : '#060301'}
-              strokeWidth={lockGlow ? 0.068 : 0.09}
+              stroke={lockGlow ? studioTheme.sliderFrom : studioTheme.cavityBorder}
+              strokeWidth={lockGlow ? 0.06 : 0.044}
               strokeLinejoin="round"
-              strokeOpacity={lockGlow ? 0.45 : 0.74}
+              strokeOpacity={lockGlow ? 0.45 : 0.48}
               pointerEvents="none"
             />
-            {/* 2. Deep espresso pocket bottom floor */}
+            {/* 2. Deep sunken pit bottom floor */}
             <path
               d={pocketPath}
               fill="var(--silhouette-fill)"
               stroke="none"
             />
-            {/* 3. Subtle dark grain etched on bottom of pocket */}
+            {/* 2b. Directional sunken depth falloff across pit floor */}
+            <path
+              d={pocketPath}
+              fill={`url(#board-${svgId}-pocket-floor-grad)`}
+              pointerEvents="none"
+            />
+            {/* 3. Subtle dark grain etched on bottom of pit */}
             <path
               d={pocketPath}
               fill={`url(#board-${svgId}-cavity-grain)`}
-              opacity={0.78}
+              opacity={0.72}
               pointerEvents="none"
             />
-            {/* 4. Soft recessed inner wall depth shadow carved inside top-left edges */}
+            {/* 4. Controlled top-left overhang shadow falling across sunken floor */}
             <path
               d={pocketPath}
               fill="#000000"
               filter={`url(#board-${svgId}-pocket-depth)`}
               pointerEvents="none"
             />
-            {/* 4b. Balanced concave corner Ambient Occlusion */}
-            <path
-              d={pocketPath}
-              fill="#000000"
-              filter={`url(#board-${svgId}-pocket-ao)`}
-              pointerEvents="none"
-            />
-            {/* 5. Primary crisp CNC milled rim edge (unmistakable champagne/brass frame line) */}
+            {/* 4c. Material-tinted carved inner pit walls clipped cleanly to pit opening */}
+            <g clipPath={`url(#sil-clip-${svgId})`} pointerEvents="none">
+              {pocketWalls.map((wall, idx) => {
+                if (wall.kind === 'drop') {
+                  const wallFill = blendHex(
+                    studioTheme.cavityBg,
+                    studioTheme.silhouetteFill,
+                    0.78 - wall.shade * 0.24
+                  );
+                  return (
+                    <g key={`pwall-${idx}`}>
+                      <path
+                        d={wall.d}
+                        fill={wallFill}
+                        fillOpacity={0.92}
+                        shapeRendering="geometricPrecision"
+                      />
+                      <path
+                        d={wall.midLine}
+                        fill="none"
+                        stroke={studioTheme.sliderFrom}
+                        strokeOpacity={0.09}
+                        strokeWidth={0.007}
+                        shapeRendering="geometricPrecision"
+                      />
+                      <path
+                        d={wall.crease}
+                        fill="none"
+                        stroke={studioTheme.silhouetteFill}
+                        strokeOpacity={0.55}
+                        strokeWidth={0.012}
+                        strokeLinecap="round"
+                        shapeRendering="geometricPrecision"
+                      />
+                    </g>
+                  );
+                }
+                const litFill = blendHex(
+                  studioTheme.cavityBg,
+                  studioTheme.chassisBorder,
+                  0.32 + wall.shade * 0.28
+                );
+                return (
+                  <g key={`pwall-${idx}`}>
+                    <path
+                      d={wall.d}
+                      fill={litFill}
+                      fillOpacity={0.78}
+                      shapeRendering="geometricPrecision"
+                    />
+                    <path
+                      d={wall.crease}
+                      fill="none"
+                      stroke={studioTheme.silhouetteFill}
+                      strokeOpacity={0.45}
+                      strokeWidth={0.011}
+                      strokeLinecap="round"
+                      shapeRendering="geometricPrecision"
+                    />
+                  </g>
+                );
+              })}
+            </g>
+            {/* 5. Primary crisp CNC milled rim edge hugging the pieces tightly */}
             <path
               d={pocketRimPath}
               fill="none"
               paintOrder="stroke"
               stroke={lockGlow ? studioTheme.sliderFrom : `url(#board-${svgId}-pocket-rim)`}
-              strokeWidth={0.056}
+              strokeWidth={0.038}
               strokeLinejoin="round"
-              strokeOpacity={lockGlow ? 1 : 0.96}
+              strokeOpacity={lockGlow ? 1 : 0.94}
               pointerEvents="none"
               shapeRendering="geometricPrecision"
             />
-            {/* 6. Whisper-fine outer brass inlay hairline locking the silhouette boundary sharply */}
+            {/* 6. Whisper-fine outer brass inlay hairline locking the pit opening sharply */}
             {!lockGlow && (
               <path
                 d={pocketRimPath}
                 fill="none"
                 stroke={darkCavity ? '#ECD49B' : '#2C3E50'}
-                strokeWidth={0.015}
+                strokeWidth={0.014}
                 strokeLinejoin="round"
-                strokeOpacity={darkCavity ? 0.56 : 0.52}
+                strokeOpacity={darkCavity ? 0.52 : 0.48}
                 pointerEvents="none"
                 shapeRendering="geometricPrecision"
               />
@@ -1748,37 +1893,47 @@ export function GameBoard({
               </g>
             )}
 
-            {/* Revealed Hint ghost outlines */}
-            {revealedHintIds.map((hid) => {
-              const sol = puzzle.solution.find((s) => s.pieceId === hid);
-              if (!sol) return null;
-              const poly = getPlacementPolygonNum(sol, pieceMap);
-              const c = getWorldCentroid(sol, pieceMap);
-              return (
-                <g key={`hint-${hid}`} pointerEvents="none">
-                  <path
-                    d={polygonToSvgPath(poly)}
-                    fill={studioTheme.sliderFrom}
-                    fillOpacity={0.28}
-                    stroke={studioTheme.sliderFrom}
-                    strokeWidth={0.06}
-                    strokeDasharray="0.16 0.1"
-                    strokeLinejoin="round"
-                  />
-                  <text
-                    x={c.x}
-                    y={c.y + 0.13}
-                    textAnchor="middle"
-                    fill="#FFFFFF"
-                    fontSize={0.4}
-                    fontWeight={700}
-                    className="font-display"
-                  >
-                    {hid}
-                  </text>
-                </g>
-              );
-            })}
+            {/* Revealed Hint ghost outlines (auto-hide when placed cleanly or solved) */}
+            {!solvedReported &&
+              revealedHintIds.map((hid) => {
+                const sol = puzzle.solution.find((s) => s.pieceId === hid);
+                if (!sol) return null;
+                const current = activePlacements.find((p) => p.pieceId === hid);
+                if (
+                  current &&
+                  current.rotation === sol.rotation &&
+                  current.flipped === sol.flipped &&
+                  Math.hypot(current.x - sol.x, current.y - sol.y) < 0.14
+                ) {
+                  return null;
+                }
+                const poly = getPlacementPolygonNum(sol, pieceMap);
+                const c = getWorldCentroid(sol, pieceMap);
+                return (
+                  <g key={`hint-${hid}`} pointerEvents="none">
+                    <path
+                      d={polygonToSvgPath(poly)}
+                      fill={studioTheme.sliderFrom}
+                      fillOpacity={0.28}
+                      stroke={studioTheme.sliderFrom}
+                      strokeWidth={0.06}
+                      strokeDasharray="0.16 0.1"
+                      strokeLinejoin="round"
+                    />
+                    <text
+                      x={c.x}
+                      y={c.y + 0.13}
+                      textAnchor="middle"
+                      fill="#FFFFFF"
+                      fontSize={0.4}
+                      fontWeight={700}
+                      className="font-display"
+                    >
+                      {hid}
+                    </text>
+                  </g>
+                );
+              })}
 
             {/* Subtle etched horizontal groove separator (portrait mobile layout only) */}
             {initialLayout.mode === 'bottom' && initialLayout.bottomDividerY !== undefined && (
@@ -1880,38 +2035,73 @@ export function GameBoard({
                 .filter((item): item is NonNullable<typeof item> => item !== null);
 
               const grounded = boardPieces.filter((p) => !p.isDragging);
+              const groundedSeated = grounded.filter((p) => p.inPocket);
+              const groundedRest = grounded.filter((p) => !p.inPocket);
               const dragged = boardPieces.find((p) => p.isDragging);
 
               return (
                 <>
-                  {/* Pass 1: Zemin temas gölgeleri (hiçbir komşu üst yüzeyin üzerine düşmez) */}
-                  <g pointerEvents="none">
-                    {grounded.map((item) => (
-                      <WoodenPiece
-                        key={`sh-${item.id}`}
-                        id={item.id}
-                        clipId={`pc-${svgId}-${item.id}`}
-                        idPrefix={`board-${svgId}`}
-                        toneIdx={item.toneIdx}
-                        tone={item.tone}
-                        vertices={item.poly}
-                        localVertices={item.piece.vertices}
-                        grainTransform={item.grainTransform}
-                        state={item.pieceState}
-                        flush={item.inPocket}
-                        layer="shadow"
-                        settleKey={settleEvent?.pieceId === item.id ? settleEvent.key : undefined}
-                        impulse={transformImpulse?.pieceId === item.id ? transformImpulse : null}
-                        lampIntensity={item.lampIntensity}
-                        unifiedPlaque={lockGlow}
-                        visualScale={1}
-                        scaleCenter={item.c}
-                        accentStroke={studioTheme.sliderFrom}
-                        baseOutline={item.baseOutline}
-                        interactive={false}
-                      />
-                    ))}
-                  </g>
+                  {/* Pass 1: Zemin temas gölgeleri (tek toplu filtre geçişiyle hızlı ve temiz gölge) */}
+                  {groundedSeated.length > 0 && (
+                    <g filter={`url(#board-${svgId}-shadow-seated)`} pointerEvents="none">
+                      {groundedSeated.map((item) => (
+                        <WoodenPiece
+                          key={`sh-${item.id}`}
+                          id={item.id}
+                          clipId={`pc-${svgId}-${item.id}`}
+                          idPrefix={`board-${svgId}`}
+                          toneIdx={item.toneIdx}
+                          tone={item.tone}
+                          vertices={item.poly}
+                          localVertices={item.piece.vertices}
+                          grainTransform={item.grainTransform}
+                          state={item.pieceState}
+                          flush={item.inPocket}
+                          layer="shadow"
+                          omitShadowFilter
+                          settleKey={settleEvent?.pieceId === item.id ? settleEvent.key : undefined}
+                          impulse={transformImpulse?.pieceId === item.id ? transformImpulse : null}
+                          lampIntensity={item.lampIntensity}
+                          unifiedPlaque={lockGlow}
+                          visualScale={1}
+                          scaleCenter={item.c}
+                          accentStroke={studioTheme.sliderFrom}
+                          baseOutline={item.baseOutline}
+                          interactive={false}
+                        />
+                      ))}
+                    </g>
+                  )}
+                  {groundedRest.length > 0 && (
+                    <g filter={`url(#board-${svgId}-shadow-rest)`} pointerEvents="none">
+                      {groundedRest.map((item) => (
+                        <WoodenPiece
+                          key={`sh-${item.id}`}
+                          id={item.id}
+                          clipId={`pc-${svgId}-${item.id}`}
+                          idPrefix={`board-${svgId}`}
+                          toneIdx={item.toneIdx}
+                          tone={item.tone}
+                          vertices={item.poly}
+                          localVertices={item.piece.vertices}
+                          grainTransform={item.grainTransform}
+                          state={item.pieceState}
+                          flush={item.inPocket}
+                          layer="shadow"
+                          omitShadowFilter
+                          settleKey={settleEvent?.pieceId === item.id ? settleEvent.key : undefined}
+                          impulse={transformImpulse?.pieceId === item.id ? transformImpulse : null}
+                          lampIntensity={item.lampIntensity}
+                          unifiedPlaque={lockGlow}
+                          visualScale={1}
+                          scaleCenter={item.c}
+                          accentStroke={studioTheme.sliderFrom}
+                          baseOutline={item.baseOutline}
+                          interactive={false}
+                        />
+                      ))}
+                    </g>
+                  )}
 
                   {/* Pass 2: 3B yan kalınlık duvarları (üst yüzeylerin altında) */}
                   <g pointerEvents="none">
@@ -2111,43 +2301,58 @@ export function GameBoard({
           )}
         </StudioChassis>
 
-          {initialLayout.mode === 'shelves' && (
-            <PieceShelf
-              side="right"
-              label="Sağ Raf"
-              pieces={rightShelfPieces}
-              placements={placements}
-              trayIds={trayIds}
-              draggingPieceId={shelfDrag?.moved ? shelfDrag.pieceId : null}
-              selectedId={selectedId}
-              maxSpan={maxPieceSpan}
-              studioTheme={studioTheme}
-              materialPalette={materialPalette}
-              tones={tones}
-              getPieceToneSlot={getPieceToneSlot}
-              onSlotPointerDown={handleShelfSlotPointerDown}
-              onBoardSlotClick={(pid) => {
-                setSelectedId(pid);
-                bringToFront(pid);
-              }}
-            />
+          {initialLayout.mode === 'shelves' && !solvedReported && (
+            <div
+              className="shrink-0 min-h-0 h-full"
+              style={chassisStyle?.height ? { height: chassisStyle.height } : undefined}
+            >
+              <PieceShelf
+                side="right"
+                label="Sağ Raf"
+                pieces={rightShelfPieces}
+                placements={placements}
+                trayIds={trayIds}
+                draggingPieceId={shelfDrag?.moved ? shelfDrag.pieceId : null}
+                selectedId={selectedId}
+                maxSpan={maxPieceSpan}
+                studioTheme={studioTheme}
+                materialPalette={materialPalette}
+                tones={tones}
+                getPieceToneSlot={getPieceToneSlot}
+                onSlotPointerDown={handleShelfSlotPointerDown}
+                onBoardSlotClick={(pid) => {
+                  setSelectedId(pid);
+                  bringToFront(pid);
+                }}
+              />
+            </div>
           )}
         </div>
+      </main>
 
-        {/* Post-victory board inspect bar */}
-        {solvedReported && !victoryOpen && (
+      {/* Single morphing studio console dock */}
+      <footer className="relative z-10 shrink-0 w-full px-2 sm:px-4 lg:px-6 pt-0.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+        {solvedReported && !victoryOpen ? (
           <div
-            className="w-full max-w-[1440px] mt-2 flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-[var(--success-border)]"
-            style={{ backgroundColor: 'var(--success-bg)', color: 'var(--success-text)' }}
+            className="console-dock mx-auto rounded-2xl px-3 sm:px-4 py-2 flex items-center justify-between gap-2 transition-[max-width] duration-200"
+            style={{
+              maxWidth: clusterMaxWidth ? `${clusterMaxWidth}px` : '1380px',
+              backgroundColor: 'var(--success-bg)',
+              borderColor: 'var(--success-border)',
+              color: 'var(--success-text)',
+            }}
           >
-            <span className="text-xs font-semibold truncate">
-              {puzzle.name} tamamlandı
-            </span>
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <Award className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span className="text-xs sm:text-sm font-semibold truncate">
+                {puzzle.name} tamamlandı
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setVictoryOpen(true)}
-                className="h-8 px-2.5 rounded-lg border border-current/25 text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                className="h-9 px-3 rounded-xl border border-current/25 text-xs sm:text-[13px] font-semibold flex items-center gap-1.5 cursor-pointer hover:bg-black/5"
               >
                 <Award className="w-3.5 h-3.5" />
                 <span>Özet</span>
@@ -2155,7 +2360,7 @@ export function GameBoard({
               <button
                 type="button"
                 onClick={handleReplayPuzzle}
-                className="h-8 px-2.5 rounded-lg border border-current/25 text-xs font-semibold cursor-pointer"
+                className="h-9 px-3 rounded-xl border border-current/25 text-xs sm:text-[13px] font-semibold cursor-pointer hover:bg-black/5"
               >
                 Tekrar
               </button>
@@ -2163,7 +2368,7 @@ export function GameBoard({
                 <button
                   type="button"
                   onClick={onNext}
-                  className="btn-terracotta h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                  className="btn-terracotta h-9 px-3.5 rounded-xl text-xs sm:text-[13px] font-semibold flex items-center gap-1.5 cursor-pointer"
                 >
                   <span>Sonraki</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -2171,129 +2376,136 @@ export function GameBoard({
               )}
             </div>
           </div>
-        )}
-      </main>
-
-      {/* Grounded solid console dock with single-line piece label & separated Reset */}
-      <footer className="relative z-10 shrink-0 w-full px-2 sm:px-4 lg:px-6 pt-0.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-        <div className="console-dock max-w-[1440px] mx-auto rounded-2xl p-1.5 sm:px-3 sm:py-1.5 flex items-center gap-2 sm:gap-2.5">
-          {/* Selected-piece miniature wooden preview badge + single-line label (desktop & tablet) */}
-          {(() => {
-            const activeId = selectedId ?? order[order.length - 1];
-            const activePiece = activeId ? pieceMap[activeId] : undefined;
-            const activePlacement = activeId ? placements.find((p) => p.pieceId === activeId) : undefined;
-            if (!activePiece || !activePlacement) return null;
-            const activeTone = tones[getPieceToneSlot(activePiece)];
-            const activePoly = getPlacementPolygonNum(activePlacement, pieceMap);
-            const activeBB = getBoundingBox(activePoly);
-            const pad = 0.25;
-            return (
-              <div className="hidden md:flex items-center gap-2 pr-3 mr-0.5 border-r border-[var(--border-hairline)] shrink-0">
-                <div
-                  className="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0"
-                  style={{
-                    backgroundColor: 'var(--studio-panel-surface)',
-                    borderColor: 'var(--studio-panel-border)',
-                  }}
-                >
-                  <svg
-                    viewBox={`${activeBB.minX - pad} ${activeBB.minY - pad} ${activeBB.width + pad * 2} ${activeBB.height + pad * 2}`}
-                    className="w-6 h-6"
-                    aria-hidden="true"
+        ) : (
+          <div
+            className="console-dock mx-auto rounded-2xl p-1.5 sm:px-3 sm:py-1.5 flex items-center gap-2 sm:gap-2.5 transition-[max-width] duration-200"
+            style={{ maxWidth: clusterMaxWidth ? `${clusterMaxWidth}px` : '1380px' }}
+          >
+            {/* Selected-piece miniature wooden preview badge + single-line label (desktop & tablet) */}
+            {(() => {
+              const activePiece = selectedId ? pieceMap[selectedId] : undefined;
+              const activePlacement = selectedId ? placements.find((p) => p.pieceId === selectedId) : undefined;
+              if (!selectedId || !activePiece || !activePlacement) {
+                return (
+                  <div className="hidden md:flex items-center gap-2 pr-3 mr-0.5 border-r border-[var(--border-hairline)] shrink-0">
+                    <span className="text-xs font-mono-num text-[var(--text-muted)] whitespace-nowrap">
+                      Parça seç
+                    </span>
+                  </div>
+                );
+              }
+              const activeTone = tones[getPieceToneSlot(activePiece)];
+              const activePoly = getPlacementPolygonNum(activePlacement, pieceMap);
+              const activeBB = getBoundingBox(activePoly);
+              const pad = 0.25;
+              return (
+                <div className="hidden md:flex items-center gap-2 pr-3 mr-0.5 border-r border-[var(--border-hairline)] shrink-0">
+                  <div
+                    className="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0"
+                    style={{
+                      backgroundColor: 'var(--studio-panel-surface)',
+                      borderColor: 'var(--studio-panel-border)',
+                    }}
                   >
-                    <path
-                      d={polygonToSvgPath(activePoly)}
-                      fill={activeTone.fill}
-                      stroke={activeTone.stroke}
-                      strokeWidth={0.14}
-                      strokeLinejoin="round"
-                    />
-                  </svg>
+                    <svg
+                      viewBox={`${activeBB.minX - pad} ${activeBB.minY - pad} ${activeBB.width + pad * 2} ${activeBB.height + pad * 2}`}
+                      className="w-6 h-6"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d={polygonToSvgPath(activePoly)}
+                        fill={activeTone.fill}
+                        stroke={activeTone.stroke}
+                        strokeWidth={0.14}
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </div>
+                  <span className="text-xs font-mono-num font-semibold text-[var(--text-primary)] whitespace-nowrap">
+                    Parça {selectedId} · {activePlacement.rotation}°{activePlacement.flipped ? ' · Ayna' : ''}
+                  </span>
                 </div>
-                <span className="text-xs font-mono-num font-semibold text-[var(--text-primary)] whitespace-nowrap">
-                  Parça {activeId} · {activePlacement.rotation}°{activePlacement.flipped ? ' · Ayna' : ''}
-                </span>
-              </div>
-            );
-          })()}
+              );
+            })()}
 
-          <div className="flex-1 grid grid-cols-6 sm:flex sm:items-center gap-1.5 sm:gap-2 min-w-0">
-            <button
-              type="button"
-              onClick={() => rotateSelected(-45)}
-              aria-label="Seçili parçayı sola 45 derece döndür"
-              title="Sola 45° döndür (Shift+R veya tekerlek)"
-              className="console-btn min-h-[46px] sm:min-h-0 sm:h-11 sm:flex-1 px-1 sm:px-3 rounded-xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 text-[var(--text-primary)] cursor-pointer"
-            >
-              <RotateCcw className="w-[17px] h-[17px] sm:w-[16px] sm:h-[16px] shrink-0" />
-              <span className="text-[11px] sm:text-[13px] font-semibold whitespace-nowrap">−45°</span>
-            </button>
+            <div className="flex-1 grid grid-cols-6 sm:flex sm:items-center gap-1.5 sm:gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={() => rotateSelected(-45)}
+                aria-label="Seçili parçayı sola 45 derece döndür"
+                title="Sola 45° döndür (Shift+R veya tekerlek)"
+                className="console-btn min-h-[46px] sm:min-h-0 sm:h-11 sm:flex-1 px-1 sm:px-3 rounded-xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 text-[var(--text-primary)] cursor-pointer"
+              >
+                <RotateCcw className="w-[17px] h-[17px] sm:w-[16px] sm:h-[16px] shrink-0" />
+                <span className="text-[11px] sm:text-[13px] font-semibold whitespace-nowrap">−45°</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => rotateSelected(45)}
-              aria-label="Seçili parçayı sağa 45 derece döndür"
-              title="Sağa 45° döndür (R veya tekerlek)"
-              className="console-btn min-h-[46px] sm:min-h-0 sm:h-11 sm:flex-1 px-1 sm:px-3 rounded-xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 text-[var(--text-primary)] cursor-pointer"
-            >
-              <RotateCw className="w-[17px] h-[17px] sm:w-[16px] sm:h-[16px] shrink-0" />
-              <span className="text-[11px] sm:text-[13px] font-semibold whitespace-nowrap">+45°</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => rotateSelected(45)}
+                aria-label="Seçili parçayı sağa 45 derece döndür"
+                title="Sağa 45° döndür (R veya tekerlek)"
+                className="console-btn min-h-[46px] sm:min-h-0 sm:h-11 sm:flex-1 px-1 sm:px-3 rounded-xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 text-[var(--text-primary)] cursor-pointer"
+              >
+                <RotateCw className="w-[17px] h-[17px] sm:w-[16px] sm:h-[16px] shrink-0" />
+                <span className="text-[11px] sm:text-[13px] font-semibold whitespace-nowrap">+45°</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={flipSelected}
-              aria-label="Seçili parçayı çevir"
-              title="Çevir (F)"
-              className="console-btn min-h-[46px] sm:min-h-0 sm:h-11 sm:flex-1 px-1 sm:px-3 rounded-xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 text-[var(--text-primary)] cursor-pointer"
-            >
-              <FlipHorizontal2 className="w-[17px] h-[17px] sm:w-[16px] sm:h-[16px] shrink-0" />
-              <span className="text-[11px] sm:text-[13px] font-semibold whitespace-nowrap">Çevir</span>
-            </button>
+              <button
+                type="button"
+                onClick={flipSelected}
+                aria-label="Seçili parçayı çevir"
+                title="Çevir (F)"
+                className="console-btn min-h-[46px] sm:min-h-0 sm:h-11 sm:flex-1 px-1 sm:px-3 rounded-xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 text-[var(--text-primary)] cursor-pointer"
+              >
+                <FlipHorizontal2 className="w-[17px] h-[17px] sm:w-[16px] sm:h-[16px] shrink-0" />
+                <span className="text-[11px] sm:text-[13px] font-semibold whitespace-nowrap">Çevir</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={handleUndo}
-              disabled={history.length === 0}
-              aria-label="Son hamleyi geri al"
-              title="Geri Al (Z)"
-              className="console-btn min-h-[46px] sm:min-h-0 sm:h-11 sm:flex-1 px-1 sm:px-3 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 text-[var(--text-primary)] cursor-pointer"
-            >
-              <Undo2 className="w-[17px] h-[17px] sm:w-[16px] sm:h-[16px] shrink-0" />
-              <span className="text-[11px] sm:text-[13px] font-semibold whitespace-nowrap">Geri Al</span>
-            </button>
+              <button
+                type="button"
+                onClick={handleUndo}
+                disabled={history.length === 0}
+                aria-label="Son hamleyi geri al"
+                title="Geri Al (Z)"
+                className="console-btn min-h-[46px] sm:min-h-0 sm:h-11 sm:flex-1 px-1 sm:px-3 rounded-xl disabled:opacity-45 disabled:cursor-not-allowed flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 text-[var(--text-primary)] cursor-pointer"
+              >
+                <Undo2 className="w-[17px] h-[17px] sm:w-[16px] sm:h-[16px] shrink-0" />
+                <span className="text-[11px] sm:text-[13px] font-semibold whitespace-nowrap">Geri Al</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={handleHint}
-              aria-label="İpucu göster"
-              title="İpucu (H)"
-              className="min-h-[46px] sm:min-h-0 sm:h-11 sm:flex-1 px-1 sm:px-3 rounded-xl border active:translate-y-[1px] flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 transition-transform cursor-pointer"
-              style={{
-                backgroundColor: 'var(--hint-bg)',
-                borderColor: 'var(--hint-border)',
-                color: 'var(--hint-text)',
-                boxShadow: '0 2px 0 rgba(130, 88, 12, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.5)',
-              }}
-            >
-              <Lightbulb className="w-[17px] h-[17px] sm:w-[16px] sm:h-[16px] shrink-0" />
-              <span className="text-[11px] sm:text-[13px] font-semibold whitespace-nowrap">İpucu</span>
-            </button>
+              <button
+                type="button"
+                onClick={handleHint}
+                aria-label="İpucu göster"
+                title="İpucu (H)"
+                className="min-h-[46px] sm:min-h-0 sm:h-11 sm:flex-1 px-1 sm:px-3 rounded-xl border active:translate-y-[1px] flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 transition-transform cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--hint-bg)',
+                  borderColor: 'var(--hint-border)',
+                  color: 'var(--hint-text)',
+                  boxShadow: '0 2px 0 rgba(130, 88, 12, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.5)',
+                }}
+              >
+                <Lightbulb className="w-[17px] h-[17px] sm:w-[16px] sm:h-[16px] shrink-0" />
+                <span className="text-[11px] sm:text-[13px] font-semibold whitespace-nowrap">İpucu</span>
+              </button>
 
-            <div className="hidden sm:block w-px h-6 bg-[var(--border-hairline)] mx-1 shrink-0" aria-hidden="true" />
+              <div className="hidden sm:block w-px h-6 bg-[var(--border-hairline)] mx-1 shrink-0" aria-hidden="true" />
 
-            <button
-              type="button"
-              onClick={handleReset}
-              aria-label="Parçaları başlangıca sıfırla"
-              title="Başlangıca sıfırla"
-              className="console-btn min-h-[46px] sm:min-h-0 sm:h-11 sm:px-4 sm:shrink-0 px-1 rounded-xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-            >
-              <RefreshCcw className="w-[17px] h-[17px] sm:w-[16px] sm:h-[16px] shrink-0" />
-              <span className="text-[11px] sm:text-[13px] font-semibold whitespace-nowrap">Sıfırla</span>
-            </button>
+              <button
+                type="button"
+                onClick={handleReset}
+                aria-label="Parçaları başlangıca sıfırla"
+                title="Başlangıca sıfırla"
+                className="console-btn min-h-[46px] sm:min-h-0 sm:h-11 sm:px-4 sm:shrink-0 px-1 rounded-xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <RefreshCcw className="w-[17px] h-[17px] sm:w-[16px] sm:h-[16px] shrink-0" />
+                <span className="text-[11px] sm:text-[13px] font-semibold whitespace-nowrap">Sıfırla</span>
+              </button>
+            </div>
           </div>
-        </div>
+        )}
       </footer>
 
       {/* Matched-scale floating drag preview during external shelf -> board drag */}
@@ -2408,6 +2620,19 @@ export function GameBoard({
               onToggleSound={onToggleSound}
               onHarmony={onHarmony}
             />
+            {onResetAllProgress && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStudioOpen(false);
+                  setResetConfirmOpen(true);
+                }}
+                className="h-10 w-full rounded-xl border border-[var(--border-hairline)] text-xs font-semibold flex items-center justify-center gap-1.5 text-[var(--text-secondary)] hover:text-[var(--warn-icon)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Oyunu Sıfırla</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setStudioOpen(false)}
@@ -2415,6 +2640,60 @@ export function GameBoard({
             >
               Tamam
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* In-app Reset All Progress Confirmation Modal */}
+      {resetConfirmOpen && onResetAllProgress && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ backgroundColor: 'rgba(10, 8, 6, 0.58)', backdropFilter: 'blur(4px)' }}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="board-reset-title"
+          onClick={() => setResetConfirmOpen(false)}
+        >
+          <div
+            className="animate-soft-pop w-full max-w-sm rounded-2xl bg-[var(--bg-panel)] border border-[var(--border-hairline)] shadow-2xl p-5 flex flex-col gap-3.5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h2 id="board-reset-title" className="font-display text-lg font-bold">
+                Oyunu Sıfırla
+              </h2>
+              <button
+                type="button"
+                onClick={() => setResetConfirmOpen(false)}
+                aria-label="Kapat"
+                className="min-h-[40px] min-w-[40px] -mr-2 rounded-xl flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
+              Tüm kazanılan yıldızlar ve açılan bulmacalar sıfırlanıp ilk bulmacadan başlanacak. Tema ve ses tercihlerin korunur.
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setResetConfirmOpen(false)}
+                className="h-10 px-4 rounded-xl border border-[var(--border-hairline)] text-sm font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+              >
+                Vazgeç
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setResetConfirmOpen(false);
+                  onResetAllProgress();
+                }}
+                className="h-10 px-4 rounded-xl text-sm font-semibold text-white cursor-pointer hover:brightness-95"
+                style={{ backgroundColor: '#B84230' }}
+              >
+                Evet, Sıfırla
+              </button>
+            </div>
           </div>
         </div>
       )}

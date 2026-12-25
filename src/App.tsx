@@ -8,6 +8,7 @@ import {
   loadSaveState,
   persistSaveState,
   recordPuzzleSolved,
+  resetGameProgress,
 } from './game/storage';
 import {
   MaterialPaletteId,
@@ -176,6 +177,14 @@ export default function App() {
     [activePuzzle]
   );
 
+  const handleResetAllProgress = useCallback(() => {
+    setSave((prev) => resetGameProgress(prev));
+    const firstT = getPuzzlesForId('T')[0];
+    setSelectedLetterId('T');
+    setActivePuzzleId(firstT.id);
+    triggerHaptic('place');
+  }, []);
+
   const solvedCount = useMemo(
     () => allPuzzles.filter((p) => (save.starsByPuzzle[p.id] ?? 0) > 0).length,
     [allPuzzles, save.starsByPuzzle]
@@ -207,6 +216,7 @@ export default function App() {
         onHarmony={handleHarmony}
         onPlay={handlePlay}
         onOpenLetters={() => setScreen('letters')}
+        onResetProgress={handleResetAllProgress}
       />
     );
   }
@@ -235,6 +245,7 @@ export default function App() {
         materialPalette={save.materialPalette}
         onToggleTheme={toggleTheme}
         onBack={() => setScreen('letters')}
+        onHome={() => setScreen('title')}
         onSelectPuzzle={(puzzleId) => {
           setActivePuzzleId(puzzleId);
           setScreen('playing');
@@ -260,6 +271,8 @@ export default function App() {
       onSelectSound={selectSound}
       onHarmony={handleHarmony}
       onBack={() => setScreen('puzzles')}
+      onHome={() => setScreen('title')}
+      onResetAllProgress={handleResetAllProgress}
       onSolved={handleSolved}
       onNext={() => {
         if (hasNextInLetter) {

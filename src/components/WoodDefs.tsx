@@ -84,7 +84,7 @@ export function WoodDefs({ idPrefix, material = 'natural', isDarkCavity = true }
               width="2.6"
               height="1.25"
               patternUnits="userSpaceOnUse"
-              patternTransform={isWoodLike ? `rotate(${grainAngle})` : undefined}
+              patternTransform={isWoodLike || material === 'metallic' ? `rotate(${grainAngle})` : undefined}
             >
               {isWoodLike ? (
                 <>
@@ -159,22 +159,18 @@ export function WoodDefs({ idPrefix, material = 'natural', isDarkCavity = true }
                     strokeOpacity={grainLightAlpha * 0.78}
                     strokeWidth="0.011"
                   />
-                  <line
-                    x1="0"
-                    y1={w1 + 0.1}
-                    x2="2.6"
-                    y2={w1 + 0.11}
+                  <path
+                    d={`M0 ${w1 + 0.1} Q1.3 ${w1 + 0.085}, 2.6 ${w1 + 0.11}`}
+                    fill="none"
                     stroke={tone.stroke}
-                    strokeOpacity={grainLightAlpha * 0.7}
+                    strokeOpacity={grainLightAlpha * 0.65}
                     strokeWidth="0.009"
                   />
-                  <line
-                    x1="0"
-                    y1={w4 + 0.12}
-                    x2="2.6"
-                    y2={w4 + 0.11}
+                  <path
+                    d={`M0 ${w4 + 0.12} Q1.3 ${w4 + 0.135}, 2.6 ${w4 + 0.11}`}
+                    fill="none"
                     stroke={tone.highlight}
-                    strokeOpacity={grainLightAlpha * 0.85}
+                    strokeOpacity={grainLightAlpha * 0.8}
                     strokeWidth="0.01"
                   />
                   {/* Ultra-fine deterministic wood pore / vessel flecks (60fps, zero feTurbulence bloat) */}
@@ -344,10 +340,34 @@ export function WoodDefs({ idPrefix, material = 'natural', isDarkCavity = true }
                 </>
               ) : (
                 <>
-                  <line x1="0" y1={w1} x2="2.6" y2={w1} stroke={tone.highlight} strokeOpacity="0.28" strokeWidth="0.014" />
-                  <line x1="0" y1={w2} x2="2.6" y2={w2} stroke={tone.stroke} strokeOpacity="0.18" strokeWidth="0.012" />
-                  <line x1="0" y1={w3} x2="2.6" y2={w3} stroke={tone.highlight} strokeOpacity="0.24" strokeWidth="0.014" />
-                  <line x1="0" y1={w4} x2="2.6" y2={w4} stroke={tone.stroke} strokeOpacity="0.16" strokeWidth="0.011" />
+                  <path
+                    d={`M0 ${w1} C0.7 ${w1 - 0.035}, 1.85 ${w1 + 0.035}, 2.6 ${w1}`}
+                    fill="none"
+                    stroke={tone.highlight}
+                    strokeOpacity="0.16"
+                    strokeWidth="0.018"
+                  />
+                  <path
+                    d={`M0 ${w2} C0.8 ${w2 + 0.03}, 1.7 ${w2 - 0.03}, 2.6 ${w2}`}
+                    fill="none"
+                    stroke={tone.stroke}
+                    strokeOpacity="0.11"
+                    strokeWidth="0.012"
+                  />
+                  <path
+                    d={`M0 ${w3} C0.65 ${w3 - 0.025}, 1.95 ${w3 + 0.03}, 2.6 ${w3}`}
+                    fill="none"
+                    stroke={tone.highlight}
+                    strokeOpacity="0.15"
+                    strokeWidth="0.016"
+                  />
+                  <path
+                    d={`M0 ${w4} C0.9 ${w4 + 0.028}, 1.65 ${w4 - 0.025}, 2.6 ${w4}`}
+                    fill="none"
+                    stroke={tone.stroke}
+                    strokeOpacity="0.1"
+                    strokeWidth="0.011"
+                  />
                 </>
               )}
             </pattern>
@@ -385,48 +405,43 @@ export function WoodDefs({ idPrefix, material = 'natural', isDarkCavity = true }
         />
       </pattern>
 
-      {/* Refined CNC milled pocket rim gradient: crisp brushed champagne/brass lip on dark, slate on light */}
-      <linearGradient id={`${idPrefix}-pocket-rim`} x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stopColor={isDarkCavity ? '#D8BC87' : '#2C3E50'} stopOpacity={isDarkCavity ? '0.62' : '0.68'} />
-        <stop offset="45%" stopColor={isDarkCavity ? '#B79762' : '#405469'} stopOpacity={isDarkCavity ? '0.46' : '0.52'} />
-        <stop offset="100%" stopColor={isDarkCavity ? '#F2DCAC' : '#FFFFFF'} stopOpacity={isDarkCavity ? '0.68' : '0.65'} />
+      {/* Sunken carved pit floor gradient: gentle shadow under top-left rim, natural bounce toward bottom-right */}
+      <linearGradient id={`${idPrefix}-pocket-floor-grad`} x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor="#040404" stopOpacity={isDarkCavity ? '0.34' : '0.24'} />
+        <stop offset="56%" stopColor="#050505" stopOpacity={isDarkCavity ? '0.14' : '0.09'} />
+        <stop offset="100%" stopColor={isDarkCavity ? '#FFEED2' : '#FFFFFF'} stopOpacity={isDarkCavity ? '0.03' : '0.07'} />
       </linearGradient>
 
-      {/* Soft milled recessed pocket inner shadow filter (balanced so frame edge stays legible) */}
-      <filter id={`${idPrefix}-pocket-depth`} x="-15%" y="-15%" width="130%" height="130%">
+      {/* Refined CNC milled pocket rim gradient: recessed top-left overhang, warm champagne/slate bottom-right bevel */}
+      <linearGradient id={`${idPrefix}-pocket-rim`} x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor={isDarkCavity ? '#9B8053' : '#243445'} stopOpacity={isDarkCavity ? '0.46' : '0.58'} />
+        <stop offset="48%" stopColor={isDarkCavity ? '#C9A86C' : '#3E5266'} stopOpacity={isDarkCavity ? '0.58' : '0.62'} />
+        <stop offset="100%" stopColor={isDarkCavity ? '#F4DFB2' : '#EDF2F7'} stopOpacity={isDarkCavity ? '0.84' : '0.72'} />
+      </linearGradient>
+
+      {/* Crisp top-left overhang shadow + subtle perimeter AO cast into sunken pit floor */}
+      <filter id={`${idPrefix}-pocket-depth`} x="-6%" y="-6%" width="114%" height="114%">
         <feComponentTransfer in="SourceAlpha">
           <feFuncA type="table" tableValues="1 0" />
         </feComponentTransfer>
-        <feGaussianBlur stdDeviation="0.14" result="blurred" />
-        <feOffset in="blurred" dx="0.075" dy="0.1" result="offsetBlur" />
-        <feFlood floodColor="#000000" floodOpacity={isDarkCavity ? '0.62' : '0.38'} result="shadowColor" />
+        <feGaussianBlur stdDeviation="0.075" result="blurred" />
+        <feOffset in="blurred" dx="0.045" dy="0.065" result="offsetBlur" />
+        <feFlood floodColor="#040504" floodOpacity={isDarkCavity ? '0.52' : '0.35'} result="shadowColor" />
         <feComposite in="shadowColor" in2="offsetBlur" operator="in" result="innerShadow" />
         <feComposite in="innerShadow" in2="SourceAlpha" operator="in" />
       </filter>
 
-      {/* Subtle concave corner Ambient Occlusion darkening without crushing pocket frame */}
-      <filter id={`${idPrefix}-pocket-ao`} x="-22%" y="-22%" width="144%" height="144%">
-        <feComponentTransfer in="SourceAlpha">
-          <feFuncA type="table" tableValues="1 0" />
-        </feComponentTransfer>
-        <feGaussianBlur stdDeviation="0.28" result="aoBlur" />
-        <feOffset in="aoBlur" dx="0.02" dy="0.03" result="aoOffset" />
-        <feFlood floodColor="#050200" floodOpacity={isDarkCavity ? '0.34' : '0.16'} result="aoColor" />
-        <feComposite in="aoColor" in2="aoOffset" operator="in" result="aoInner" />
-        <feComposite in="aoInner" in2="SourceAlpha" operator="in" />
+      {/* Grounded solid-wood contact shadow & elevated lift shadows */}
+      <filter id={`${idPrefix}-shadow-seated`} x="-6%" y="-6%" width="114%" height="116%">
+        <feDropShadow dx="0.006" dy="0.014" stdDeviation="0.018" floodColor="#080301" floodOpacity="0.44" />
       </filter>
 
-      {/* Grounded 1cm solid-wood contact shadow & elevated lift shadows */}
-      <filter id={`${idPrefix}-shadow-seated`} x="-18%" y="-18%" width="142%" height="146%">
-        <feDropShadow dx="0.028" dy="0.056" stdDeviation="0.042" floodColor="#080301" floodOpacity="0.56" />
+      <filter id={`${idPrefix}-shadow-rest`} x="-10%" y="-10%" width="124%" height="128%">
+        <feDropShadow dx="0.048" dy="0.098" stdDeviation="0.065" floodColor="#060200" floodOpacity="0.55" />
       </filter>
 
-      <filter id={`${idPrefix}-shadow-rest`} x="-22%" y="-22%" width="154%" height="162%">
-        <feDropShadow dx="0.052" dy="0.11" stdDeviation="0.072" floodColor="#060200" floodOpacity="0.58" />
-      </filter>
-
-      <filter id={`${idPrefix}-shadow-lift`} x="-32%" y="-32%" width="184%" height="196%">
-        <feDropShadow dx="0.11" dy="0.25" stdDeviation="0.165" floodColor="#040100" floodOpacity="0.66" />
+      <filter id={`${idPrefix}-shadow-lift`} x="-18%" y="-18%" width="144%" height="150%">
+        <feDropShadow dx="0.1" dy="0.22" stdDeviation="0.14" floodColor="#040100" floodOpacity="0.64" />
       </filter>
     </defs>
   );

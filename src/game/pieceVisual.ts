@@ -8,6 +8,34 @@ import { Point2D } from './geometry';
  * Never modifies mathematical puzzle geometry, hit-testing, coverage, or snapping.
  */
 
+export const GOLDEN_RATIO = (1 + Math.sqrt(5)) / 2;
+export const GOLDEN_INV = 1 / GOLDEN_RATIO; // ≈ 0.618034
+export const GOLDEN_INV_SQ = GOLDEN_INV * GOLDEN_INV; // ≈ 0.381966
+
+/**
+ * Altın oran (φ = 1.618) ile bölünmüş oturmuş parça derz ölçüleri:
+ * - İki komşu üst yüzey arasındaki toplam kanal = SEATED_SEAM_TOTAL (0.072).
+ * - Bunun φ⁻¹ (%61.8) kısmı açık koyu yuva kanalı, φ⁻² (%38.2) kısmı azami 3B yan duvar izdüşümüdür.
+ * - Böylece hiçbir yan duvar komşu parçanın hücre sınırını geçemez; parçalar üst üste binmeden aynı hizada durur.
+ */
+const SEATED_SEAM_TOTAL = 0.072;
+const SEATED_INSET = SEATED_SEAM_TOTAL * 0.5;
+const SEATED_WALL_MAX_PROJ = SEATED_SEAM_TOTAL * GOLDEN_INV_SQ;
+const SEATED_EXTRUDE_RATIO_X = 0.31;
+const SEATED_EXTRUDE_Y = SEATED_WALL_MAX_PROJ / Math.hypot(SEATED_EXTRUDE_RATIO_X, 1);
+const SEATED_EXTRUDE_X = SEATED_EXTRUDE_Y * SEATED_EXTRUDE_RATIO_X;
+
+export const SEATED_JOINT = {
+  seamTotal: SEATED_SEAM_TOTAL,
+  inset: SEATED_INSET,
+  openChannelMin: SEATED_SEAM_TOTAL * GOLDEN_INV,
+  wallMaxProj: SEATED_WALL_MAX_PROJ,
+  extrudeX: SEATED_EXTRUDE_X,
+  extrudeY: SEATED_EXTRUDE_Y,
+  cornerRadius: SEATED_INSET * GOLDEN_INV,
+  rimWidth: SEATED_INSET * GOLDEN_INV_SQ,
+} as const;
+
 function signedArea(verts: readonly Point2D[]): number {
   let a = 0;
   for (let i = 0; i < verts.length; i++) {
@@ -190,7 +218,108 @@ export function outsetPolygon(vertices: readonly Point2D[], outset: number): Poi
     return vertices.map((v) => ({ ...v }));
   }
 
+  // Guard narrow slits/pinch notches: step down outset cleanly if edges cross
+  if (hasPolygonSelfIntersection(out) && outset > 0.025) {
+    const stepped = outset * 0.55;
+    if (stepped >= 0.025) {
+      return outsetPolygon(vertices, stepped);
+    }
+    return vertices.map((v) => ({ ...v }));
+  }
+
   return out;
+}
+
+function segmentsCross(a: Point2D, b: Point2D, c: Point2D, d: Point2D): boolean {
+  const ccw = (p: Point2D, q: Point2D, r: Point2D) =>
+    (r.y - p.y) * (q.x - p.x) > (q.y - p.y) * (r.x - p.x);
+  return ccw(a, c, d) !== ccw(b, c, d) && ccw(a, b, c) !== ccw(a, b, d);
+}
+
+function hasPolygonSelfIntersection(poly: readonly Point2D[]): boolean {
+  const n = poly.length;
+  for (let i = 0; i < n; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % n];
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      if (segmentsCross(a, b, poly[j], poly[(j + 1) % n])) return true;
+    }
+  }
+  return false;
+}
+
+export interface PocketWallQuad {
+  kind: 'drop' | 'lit-bevel';
+  d: string;
+  crease: string;
+  midLine: string;
+  shade: number; // 0..1: higher = warmer sunlit wall, lower = deeper overhang shadow
+}
+
+/**
+ * Builds true 3D carved inner pit walls for the target pocket ("çukur") matching
+ * the studio's top-left 45-degree light and oblique front-bottom viewing angle:
+ * - Top & left inner edges drop down along (wallDx, wallDy) showing solid shaded wall depth.
+ * - Bottom & right inner edges catch top-left light with a crisp angled inner chamfer strip.
+ */
+export function buildPocketInnerWalls(
+  rimVertices: readonly Point2D[],
+  wallDx = 0.02,
+  wallDy = 0.064
+): PocketWallQuad[] {
+  const n = rimVertices.length;
+  if (n < 3) return [];
+
+  const area = signedArea(rimVertices);
+  const dir = area >= 0 ? 1 : -1;
+  const walls: PocketWallQuad[] = [];
+
+  for (let i = 0; i < n; i++) {
+    const a = rimVertices[i];
+    const b = rimVertices[(i + 1) % n];
+    const ex = b.x - a.x;
+    const ey = b.y - a.y;
+    const len = Math.hypot(ex, ey);
+    if (len < 1e-5) continue;
+
+    // Inward unit normal pointing into the carved pocket interior
+    const nx = (-dir * ey) / len;
+    const ny = (dir * ex) / len;
+
+    // Visibility projection along camera look vector (wallDx, wallDy)
+    const proj = nx * wallDx + ny * wallDy;
+    // Top-left 45° light vector (-1/sqrt(2), -1/sqrt(2)): positive = wall faces light
+    const light = (-nx - ny) * Math.SQRT1_2;
+    const shade = Math.max(0, Math.min(1, 0.5 + light * 0.5));
+
+    if (proj > 0.002) {
+      // Shaded vertical/oblique drop wall visible on top, left, and top-left concave edges
+      const ax2 = a.x + wallDx;
+      const ay2 = a.y + wallDy;
+      const bx2 = b.x + wallDx;
+      const by2 = b.y + wallDy;
+
+      const d = `M${a.x.toFixed(4)} ${a.y.toFixed(4)} L${b.x.toFixed(4)} ${b.y.toFixed(4)} L${bx2.toFixed(4)} ${by2.toFixed(4)} L${ax2.toFixed(4)} ${ay2.toFixed(4)} Z`;
+      const crease = `M${ax2.toFixed(4)} ${ay2.toFixed(4)} L${bx2.toFixed(4)} ${by2.toFixed(4)}`;
+      const midLine = `M${(a.x + wallDx * 0.45).toFixed(4)} ${(a.y + wallDy * 0.45).toFixed(4)} L${(b.x + wallDx * 0.45).toFixed(4)} ${(b.y + wallDy * 0.45).toFixed(4)}`;
+      walls.push({ kind: 'drop', d, crease, midLine, shade });
+    } else {
+      // Sunlit bottom/right inner chamfer lip catching top-left 45° light as edge descends into pit
+      const bev = 0.022;
+      const ax2 = a.x + nx * bev;
+      const ay2 = a.y + ny * bev;
+      const bx2 = b.x + nx * bev;
+      const by2 = b.y + ny * bev;
+
+      const d = `M${a.x.toFixed(4)} ${a.y.toFixed(4)} L${b.x.toFixed(4)} ${b.y.toFixed(4)} L${bx2.toFixed(4)} ${by2.toFixed(4)} L${ax2.toFixed(4)} ${ay2.toFixed(4)} Z`;
+      const crease = `M${ax2.toFixed(4)} ${ay2.toFixed(4)} L${bx2.toFixed(4)} ${by2.toFixed(4)}`;
+      const midLine = `M${a.x.toFixed(4)} ${a.y.toFixed(4)} L${b.x.toFixed(4)} ${b.y.toFixed(4)}`;
+      walls.push({ kind: 'lit-bevel', d, crease, midLine, shade });
+    }
+  }
+
+  return walls;
 }
 
 /**

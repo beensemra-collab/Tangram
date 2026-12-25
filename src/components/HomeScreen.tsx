@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
-import { Maximize2, Minimize2, Moon, Play, Sun, Volume2, VolumeX } from 'lucide-react';
+import { type CSSProperties, useEffect, useState } from 'react';
+import { Maximize2, Minimize2, Moon, Play, Sun, Trash2, Volume2, VolumeX, X } from 'lucide-react';
 import { useFullscreen } from '../game/fullscreen';
+import { polygonToSvgPath } from '../game/geometry';
+import { buildPocketInnerWalls, outsetPolygon } from '../game/pieceVisual';
 import { T_PIECES } from '../game/pieces';
 import {
   MaterialPaletteId,
@@ -36,6 +38,7 @@ interface HomeScreenProps {
   onHarmony: () => void;
   onPlay: () => void;
   onOpenLetters: () => void;
+  onResetProgress?: () => void;
 }
 
 const EXPLODE_OFFSETS = [
@@ -44,6 +47,22 @@ const EXPLODE_OFFSETS = [
   { dx: 0.0, dy: 0.22, rot: -2 },
   { dx: 0.04, dy: -0.02, rot: 2 },
 ];
+
+const HERO_T_SILHOUETTE = [
+  { x: 0, y: 0 },
+  { x: 3, y: 0 },
+  { x: 3, y: 1 },
+  { x: 2, y: 1 },
+  { x: 2, y: 4 },
+  { x: 1, y: 4 },
+  { x: 1, y: 1 },
+  { x: 0, y: 1 },
+] as const;
+
+const HERO_POCKET_VERTS = outsetPolygon(HERO_T_SILHOUETTE, 0.044);
+const HERO_POCKET_PATH = polygonToSvgPath(HERO_POCKET_VERTS);
+const HERO_POCKET_RIM_PATH = polygonToSvgPath(outsetPolygon(HERO_T_SILHOUETTE, 0.048));
+const HERO_POCKET_WALLS = buildPocketInnerWalls(HERO_POCKET_VERTS, 0.016, 0.048);
 
 export function HomeScreen({
   studioTheme,
@@ -65,8 +84,10 @@ export function HomeScreen({
   onHarmony,
   onPlay,
   onOpenLetters,
+  onResetProgress,
 }: HomeScreenProps) {
   const [assembled, setAssembled] = useState(true);
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const { isFullscreen, toggleFullscreen } = useFullscreen();
   const tones = getPieceTonesForMaterial(materialPalette);
 
@@ -154,6 +175,17 @@ export function HomeScreen({
           >
             {studioTheme.isDark ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
           </button>
+          {onResetProgress && (
+            <button
+              type="button"
+              onClick={() => setResetConfirmOpen(true)}
+              aria-label="Oyunu sıfırla"
+              title="Oyunu sıfırla"
+              className="min-h-[42px] min-w-[42px] rounded-xl glass-card flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--warn-icon)] transition-colors cursor-pointer"
+            >
+              <Trash2 className="w-[18px] h-[18px]" />
+            </button>
+          )}
         </div>
       </header>
 
@@ -251,52 +283,139 @@ export function HomeScreen({
               >
                 <WoodDefs idPrefix="home-hero" material={materialPalette} />
 
-                {/* Subtle recessed espresso T pocket underneath */}
+                {/* Carved recessed T pocket matching the GameBoard pit */}
+                <defs>
+                  <clipPath id="home-hero-pocket-clip">
+                    <path d={HERO_POCKET_PATH} />
+                  </clipPath>
+                </defs>
                 <path
-                  d="M0 0 H3 V1 H2 V4 H1 V1 H0 Z"
+                  d={HERO_POCKET_PATH}
                   fill="var(--silhouette-fill)"
-                  stroke="var(--silhouette-stroke)"
-                  strokeWidth={0.055}
-                  strokeLinejoin="round"
-                  strokeOpacity={0.72}
+                  shapeRendering="geometricPrecision"
                 />
                 <path
-                  d="M0 0 H3 V1 H2 V4 H1 V1 H0 Z"
-                  fill="#000000"
-                  filter="url(#home-hero-pocket-depth)"
+                  d={HERO_POCKET_PATH}
+                  fill="url(#home-hero-pocket-floor-grad)"
+                  pointerEvents="none"
+                />
+                <g clipPath="url(#home-hero-pocket-clip)" pointerEvents="none">
+                  <path
+                    d={HERO_POCKET_PATH}
+                    fill="#000000"
+                    filter="url(#home-hero-pocket-depth)"
+                  />
+                  {HERO_POCKET_WALLS.map((wall, idx) =>
+                    wall.kind === 'drop' ? (
+                      <path
+                        key={idx}
+                        d={wall.d}
+                        fill="#080402"
+                        fillOpacity={0.34 + (1 - wall.shade) * 0.28}
+                        shapeRendering="geometricPrecision"
+                      />
+                    ) : (
+                      <path
+                        key={idx}
+                        d={wall.d}
+                        fill="#FFEED2"
+                        fillOpacity={0.07 + wall.shade * 0.08}
+                        shapeRendering="geometricPrecision"
+                      />
+                    )
+                  )}
+                </g>
+                <path
+                  d={HERO_POCKET_RIM_PATH}
+                  fill="none"
+                  stroke="url(#home-hero-pocket-rim)"
+                  strokeWidth={0.042}
+                  strokeLinejoin="round"
                   pointerEvents="none"
                 />
 
-                {T_PIECES.map((piece, idx) => {
-                  const off = assembled ? { dx: 0, dy: 0, rot: 0 } : EXPLODE_OFFSETS[idx];
-                  const toneIdx = piece.toneIndex % tones.length;
-                  const tone = tones[toneIdx];
-                  const outline = getPieceOutlineColor(tone, true);
-                  const cx = piece.vertices.reduce((s, v) => s + v.x, 0) / piece.vertices.length;
-                  const cy = piece.vertices.reduce((s, v) => s + v.y, 0) / piece.vertices.length;
+                {/* 3 global coplanar passes so no piece ever paints shadow/walls over a neighbor */}
+                {(() => {
+                  const heroPieces = T_PIECES.map((piece, idx) => {
+                    const off = assembled ? { dx: 0, dy: 0, rot: 0 } : EXPLODE_OFFSETS[idx];
+                    const toneIdx = piece.toneIndex % tones.length;
+                    const tone = tones[toneIdx];
+                    const outline = getPieceOutlineColor(tone, true);
+                    const cx = piece.vertices.reduce((s, v) => s + v.x, 0) / piece.vertices.length;
+                    const cy = piece.vertices.reduce((s, v) => s + v.y, 0) / piece.vertices.length;
+                    const transformStyle: CSSProperties = {
+                      transform: `translate(${off.dx}px, ${off.dy}px) rotate(${off.rot}deg)`,
+                      transformOrigin: `${cx}px ${cy}px`,
+                      transition: 'transform 380ms cubic-bezier(0.32, 0, 0.28, 1)',
+                    };
+                    return { piece, toneIdx, tone, outline, transformStyle };
+                  });
+
+                  const state = assembled ? 'seated' : 'selected';
+                  const shadowFilter = assembled
+                    ? 'url(#home-hero-shadow-seated)'
+                    : 'url(#home-hero-shadow-rest)';
+
                   return (
-                    <g
-                      key={piece.id}
-                      style={{
-                        transform: `translate(${off.dx}px, ${off.dy}px) rotate(${off.rot}deg)`,
-                        transformOrigin: `${cx}px ${cy}px`,
-                        transition: 'transform 380ms cubic-bezier(0.32, 0, 0.28, 1)',
-                      }}
-                    >
-                      <WoodenPiece
-                        id={piece.id}
-                        clipId={`home-clip-${piece.id}`}
-                        idPrefix="home-hero"
-                        toneIdx={toneIdx}
-                        tone={tone}
-                        vertices={piece.vertices}
-                        state={assembled ? 'seated' : 'selected'}
-                        baseOutline={outline}
-                        interactive={false}
-                      />
-                    </g>
+                    <>
+                      <g filter={shadowFilter} pointerEvents="none">
+                        {heroPieces.map(({ piece, toneIdx, tone, outline, transformStyle }) => (
+                          <g key={`sh-${piece.id}`} style={transformStyle}>
+                            <WoodenPiece
+                              id={piece.id}
+                              clipId={`home-clip-${piece.id}`}
+                              idPrefix="home-hero"
+                              toneIdx={toneIdx}
+                              tone={tone}
+                              vertices={piece.vertices}
+                              state={state}
+                              layer="shadow"
+                              omitShadowFilter
+                              baseOutline={outline}
+                              interactive={false}
+                            />
+                          </g>
+                        ))}
+                      </g>
+                      <g pointerEvents="none">
+                        {heroPieces.map(({ piece, toneIdx, tone, outline, transformStyle }) => (
+                          <g key={`wl-${piece.id}`} style={transformStyle}>
+                            <WoodenPiece
+                              id={piece.id}
+                              clipId={`home-clip-${piece.id}`}
+                              idPrefix="home-hero"
+                              toneIdx={toneIdx}
+                              tone={tone}
+                              vertices={piece.vertices}
+                              state={state}
+                              layer="walls"
+                              baseOutline={outline}
+                              interactive={false}
+                            />
+                          </g>
+                        ))}
+                      </g>
+                      <g>
+                        {heroPieces.map(({ piece, toneIdx, tone, outline, transformStyle }) => (
+                          <g key={`tp-${piece.id}`} style={transformStyle}>
+                            <WoodenPiece
+                              id={piece.id}
+                              clipId={`home-clip-${piece.id}`}
+                              idPrefix="home-hero"
+                              toneIdx={toneIdx}
+                              tone={tone}
+                              vertices={piece.vertices}
+                              state={state}
+                              layer="top"
+                              baseOutline={outline}
+                              interactive={false}
+                            />
+                          </g>
+                        ))}
+                      </g>
+                    </>
                   );
-                })}
+                })()}
               </svg>
             </button>
           </StudioChassis>
@@ -317,6 +436,59 @@ export function HomeScreen({
           onHarmony={onHarmony}
         />
       </footer>
+
+      {resetConfirmOpen && onResetProgress && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ backgroundColor: 'rgba(10, 8, 6, 0.58)', backdropFilter: 'blur(4px)' }}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="home-reset-title"
+          onClick={() => setResetConfirmOpen(false)}
+        >
+          <div
+            className="animate-soft-pop w-full max-w-sm rounded-2xl bg-[var(--bg-panel)] border border-[var(--border-hairline)] shadow-2xl p-5 flex flex-col gap-3.5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h2 id="home-reset-title" className="font-display text-lg font-bold">
+                Oyunu Sıfırla
+              </h2>
+              <button
+                type="button"
+                onClick={() => setResetConfirmOpen(false)}
+                aria-label="Kapat"
+                className="min-h-[40px] min-w-[40px] -mr-2 rounded-xl flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
+              Tüm kazanılan yıldızlar ve açılan bulmacalar sıfırlanıp oyun en baştan başlayacak. Tema ve ses tercihlerin korunur.
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setResetConfirmOpen(false)}
+                className="h-10 px-4 rounded-xl border border-[var(--border-hairline)] text-sm font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+              >
+                Vazgeç
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setResetConfirmOpen(false);
+                  onResetProgress();
+                }}
+                className="h-10 px-4 rounded-xl text-sm font-semibold text-white cursor-pointer hover:brightness-95"
+                style={{ backgroundColor: '#B84230' }}
+              >
+                Evet, Sıfırla
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
